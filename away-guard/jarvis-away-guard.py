@@ -240,7 +240,7 @@ def load_sms_env() -> dict:
 
 def send_sms(text: str) -> str:
     cfg = load_sms_env()
-    user, pw, to = cfg.get("SMTP_USER", ""), cfg.get("SMTP_APP_PASSWORD", ""), cfg.get("SMS_TO", "")
+    user, pw, to = cfg.get("SMTP_USER", ""), cfg.get("SMTP_APP_PASSWORD", "").replace(" ", ""), cfg.get("SMS_TO", "")
     if not (user and pw and to):
         return "sms: not configured (sms.env missing SMTP_USER/SMTP_APP_PASSWORD/SMS_TO)"
     host = cfg.get("SMTP_HOST", "smtp.gmail.com") or "smtp.gmail.com"
