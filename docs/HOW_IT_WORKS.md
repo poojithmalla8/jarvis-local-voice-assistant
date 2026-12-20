@@ -173,3 +173,32 @@ for listening, thinking, replying and errors.
 
 Everyday local commands: **about 3-5 seconds** from the end of your sentence to
 the end of the reply. Questions that fall through to the AI model take longer.
+
+## 11. Away Mode bedroom guard
+
+`jarvis-away-guard.service` (folder `away-guard/`) is a separate small program on the
+Beelink. It listens to Home Assistant for changes to `input_boolean.jarvis_away_mode`.
+
+```text
+"activate away mode" -> input_boolean.jarvis_away_mode = on
+        |
+   wait 60 s (exit grace; cancelled if turned off)
+        |
+   every ~2 s: snapshot from Echo Show camera via Home Assistant (local)
+        |
+   YOLOv8n person detector on the CPU (~60 ms per frame)
+        |
+   person in 2 frames in a row?
+        | yes (and not within the 120 s cooldown)
+        +--> snapshot .jpg + ~18 s .mp4 event clip (with ~4 s pre-roll)
+        +--> copy both to Nextcloud Bedroom-Alerts/ and rescan
+        +--> iPhone push via notify.mobile_app_<your_iphone>
+        +--> optional T-Mobile email-to-SMS (sms.env)
+        +--> update input_text.jarvis_away_last_alert
+
+"deactivate away mode" -> monitoring stops immediately
+```
+
+Nothing is recorded continuously: clips are only created for a confirmed person
+event while Away Mode is on. Files older than 15 days are deleted automatically
+from the Beelink and from Nextcloud. All processing stays on the Beelink.

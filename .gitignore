@@ -52,3 +52,9 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Away Guard runtime data (camera snapshots/clips) and optional SMS credentials
+sms.env
+away-guard/snapshots/
+away-guard/clips/
+away-guard/models/*.onnx

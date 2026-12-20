@@ -25,6 +25,7 @@ No Alexa, no Google, no paid subscriptions, and no audio sent to the internet.
 | "Jarvis, what's the weather?" / "what time is it?" | Answers locally |
 | "Jarvis, how did I sleep?" / "how many steps today?" | Reads Fitbit / Google Health data |
 | "Jarvis, why is the sky blue?" | Asks the local AI model (slower) |
+| "Jarvis, activate away mode" / "deactivate away mode" | Arms / disarms the local bedroom person guard (alerts your iPhone, saves clips to Nextcloud) |
 
 Full list: **[docs/VOICE_COMMANDS.md](docs/VOICE_COMMANDS.md)**
 
@@ -102,7 +103,8 @@ Step-by-step instructions: **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**
 ├── speech-to-phrase/custom/en/  # extra phrases for the fast command STT
 ├── ollama/Modelfile.jarvis      # the local AI model definition
 ├── scripts/                     # setup, tuning, tests, self-correction
-├── systemd/                     # nightly self-correction timer
+├── systemd/                     # nightly self-correction timer, Away Guard service
+├── away-guard/                  # local bedroom person detection for Away Mode
 ├── maintenance/                 # Beelink health scanner / auto-healer (bonus)
 ├── echo-show/jarvis-ui/         # custom Jarvis screen for the Echo Show (Go)
 └── docs/                        # documentation + diagrams

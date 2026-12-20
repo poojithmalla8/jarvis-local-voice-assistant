@@ -1,0 +1,38 @@
+# Jarvis Away Mode - bedroom guard (100% local).
+# Voice sentences: custom_sentences/en/away_mode.yaml
+# The guard itself runs as the systemd service jarvis-away-guard.service on the Beelink.
+# It watches input_boolean.jarvis_away_mode and only reads the Echo Show camera while it is ON.
+
+input_boolean:
+  jarvis_away_mode:
+    name: "Jarvis Away Mode"
+    icon: mdi:shield-account
+
+input_text:
+  jarvis_away_last_alert:
+    name: "Jarvis Away Mode Last Alert"
+    max: 255
+    initial: "No alerts yet"
+    icon: mdi:cctv
+
+intent_script:
+  JarvisAwayModeOn:
+    action:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.jarvis_away_mode
+    speech:
+      text: "Away mode activated. Monitoring starts in 60 seconds."
+  JarvisAwayModeOff:
+    action:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.jarvis_away_mode
+    speech:
+      text: "Away mode off."
+  JarvisAwayModeStatus:
+    speech:
+      text: >-
+        {% if is_state('input_boolean.jarvis_away_mode', 'on') %}Away mode is on.{% else %}Away mode is off.{% endif %}
+        {% set last = states('input_text.jarvis_away_last_alert') %}
+        {% if last not in ['unknown', 'unavailable', 'No alerts yet', ''] %} Last alert: {{ last }}.{% endif %}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Jarvis Away Guard - local bedroom person detection while Away Mode is on
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+Group=YOUR_USER
+Environment=TZ=America/Los_Angeles
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/home/YOUR_USER/src/voice-assistant/away-guard
+ExecStart=/home/YOUR_USER/src/voice-assistant/away-guard/venv/bin/python /home/YOUR_USER/src/voice-assistant/away-guard/jarvis-away-guard.py
+Restart=always
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

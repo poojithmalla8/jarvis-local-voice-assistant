@@ -1,0 +1,22 @@
+language: "en"
+intents:
+  JarvisAwayModeOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (activate|turn on|enable|start|arm|switch on) [the] (away|away mode|away guard) [mode|guard] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (activate|turn on|enable|start|arm|switch on) [the] bedroom (guard|away mode|monitor) [please|now|for me]"
+          - "[hey] [jarvis] (i am|i'm) (leaving|going out|heading out) [now] [jarvis]"
+          - "[hey] [jarvis] [please] (arm|activate) [the] bedroom guard [please|now]"
+  JarvisAwayModeOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (deactivate|turn off|disable|stop|disarm|switch off|cancel) [the] (away|away mode|away guard) [mode|guard] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (deactivate|turn off|disable|stop|disarm|switch off) [the] bedroom (guard|away mode|monitor) [please|now|for me]"
+          - "[hey] [jarvis] (i am|i'm) (home|back) [now] [jarvis]"
+          - "[hey] [jarvis] [please] (disarm|deactivate) [the] bedroom guard [please|now]"
+  JarvisAwayModeStatus:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could) you tell me] (is|whether) [the] away mode [is] (on|off|active|enabled|armed) [right now]"
+          - "[hey] [jarvis] [what is|what's] [the] away mode status [please]"
+          - "[hey] [jarvis] [is] [the] bedroom guard (on|armed|active)"

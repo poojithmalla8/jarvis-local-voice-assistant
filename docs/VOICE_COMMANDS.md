@@ -117,6 +117,18 @@ device that is playing or paused.
 | "Jarvis, movie mode" / "movie time" | Bedroom lights and floor lamps off, TV light on at 40% |
 | "Jarvis, good morning" / "I'm up" | Bedroom lights and floor lamps on |
 
+## Away Mode (bedroom guard)
+
+| Command | What happens |
+|---|---|
+| "Jarvis, activate away mode" / "turn on away mode" / "enable away mode" / "I'm leaving" / "arm bedroom guard" | Turns Away Mode on. Replies "Away mode activated. Monitoring starts in 60 seconds." |
+| "Jarvis, deactivate away mode" / "turn off away mode" / "disable away mode" / "I'm home" / "I'm back" / "disarm bedroom guard" | Turns Away Mode off. Replies "Away mode off." |
+| "Jarvis, is away mode on?" / "away mode status" | Says whether Away Mode is on or off, plus the last alert if there was one |
+
+While Away Mode is on, the Beelink watches the Echo Show camera locally. If a person
+is seen, your iPhone gets a "Bedroom Alert" push notification and a snapshot plus a
+short video clip are saved to Nextcloud `Bedroom-Alerts/`. Details: [../away-guard/README.md](../away-guard/README.md).
+
 ## Time, date and weather
 
 | Command | Answer |
