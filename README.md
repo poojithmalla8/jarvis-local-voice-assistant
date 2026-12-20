@@ -36,7 +36,7 @@ Full list: **[docs/VOICE_COMMANDS.md](docs/VOICE_COMMANDS.md)**
 | Where speech is processed | Company servers | Your Beelink at home |
 | Monthly cost | Free tier, but data leaves home | **$0**, forever |
 | Works without internet | No | Yes (except the weather forecast) |
-| Who can use it | Anyone in the room | **Only your enrolled voice** (voice lock) |
+| Who can use it | Anyone in the room | **Anyone in the room** for basic commands (lights, fan, TV, time, weather, routines); **only your enrolled voice** for security commands such as Away Mode / Bedroom Guard. A 4-digit guest PIN gives a visitor full access for 4 hours. |
 | Speed for daily commands | ~1-3 s | ~3-5 s including the spoken reply |
 
 ## The pieces (in plain English)

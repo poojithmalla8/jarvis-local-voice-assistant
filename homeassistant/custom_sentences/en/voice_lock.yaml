@@ -1,0 +1,20 @@
+# Guest PIN mode replies. voice-gate returns one of these exact transcripts
+# (never the spoken PIN) after a guest PIN / re-lock phrase.
+language: "en"
+intents:
+  JarvisGuestAccessOn:
+    data:
+      - sentences:
+          - "guest access enabled"
+  JarvisGuestAccessOff:
+    data:
+      - sentences:
+          - "guest access ended"
+  JarvisGuestAccessDenied:
+    data:
+      - sentences:
+          - "guest code not accepted"
+  JarvisGuestAccessInactive:
+    data:
+      - sentences:
+          - "guest access not active"

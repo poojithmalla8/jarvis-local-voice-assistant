@@ -1,0 +1,17 @@
+# Jarvis guest PIN mode - spoken confirmations (100% local).
+# The 4-digit guest PIN itself is checked inside voice-gate and is stored only in
+# /mnt/ssd/voice-assistant/voice-lock/guest_pin.env (chmod 600, never committed).
+# Sentences: custom_sentences/en/voice_lock.yaml
+intent_script:
+  JarvisGuestAccessOn:
+    speech:
+      text: "Guest access enabled. All voice commands will work for the next few hours, or until someone says lock voice."
+  JarvisGuestAccessOff:
+    speech:
+      text: "Guest access ended. Voice lock is back on for security commands."
+  JarvisGuestAccessDenied:
+    speech:
+      text: "Sorry, that guest code didn't work."
+  JarvisGuestAccessInactive:
+    speech:
+      text: "Guest access is not active."

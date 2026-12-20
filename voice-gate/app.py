@@ -497,6 +497,202 @@ class InteractionLog:
 ILOG = InteractionLog()
 
 
+# ----------------------------------------------------------------- guest PIN + per-command voice lock
+# Since 2026-12-20 the speaker check is no longer all-or-nothing:
+#   * basic commands (lights, fan, time/date/weather/temperature, TV/media,
+#     room scenes, general questions) run for ANY speaker in the room;
+#   * only sensitive home-security commands (Away Mode / Bedroom Guard) still
+#     need Poojith's enrolled voice, and unverified speakers still get the
+#     silent "voice authentication rejected" sentinel for those;
+#   * a 4-digit guest PIN (private file, see GUEST_PIN_FILE) lets a visitor use
+#     every command for GUEST_PIN_TTL_MINUTES (default 240 = 4 h).
+GUEST_PIN_FILE = Path(os.environ.get("GUEST_PIN_FILE", "/voice-lock/guest_pin.env"))
+GUEST_STATE_FILE = DATA / "guest_mode.json"
+GUEST_DEFAULT_TTL_MIN = 240
+GUEST_MAX_FAILS = 5
+GUEST_LOCKOUT_S = 300
+
+GUEST_ON_SENTINEL = "guest access enabled"          # answered by HA intent JarvisGuestAccessOn
+GUEST_OFF_SENTINEL = "guest access ended"           # answered by HA intent JarvisGuestAccessOff
+GUEST_BAD_SENTINEL = "guest code not accepted"      # answered by HA intent JarvisGuestAccessDenied
+GUEST_NONE_SENTINEL = "guest access not active"     # answered by HA intent JarvisGuestAccessInactive
+
+# Whisper spellings seen for the PIN keywords in synthetic tests.
+_PIN_KW = (r"(?:guest|guess|gassed|guests|gas|just)\s*(?:pin|pim|pen|been|bin|code|codes|passcode|pass code)"
+           r"|(?:unlock|and knock|unlocked|on lock)\s*(?:the\s+)?voice(?:\s+lock)?"
+           r"|voice\s+(?:bypass|unlock)\s*(?:code|pin)?"
+           r"|bypass\s+code|guest\s+access\s+code")
+PIN_KW_RE = re.compile(r"\b(?:" + _PIN_KW + r")\b", re.I)
+PIN_LOOSE_RE = re.compile(r"(guest|guess|gas|gasp|spin|escode|pin|code)", re.I)
+LOCK_RE = re.compile(
+    r"^(?:please\s+)?(?:(?P<end>end|and|in|stop|cancel|close)\s+(?:the\s+)?guest\s+(?:access|mode)"
+    r"|(?:re\s*)?lock\s+(?:the\s+)?(?:voice(?:\s+lock)?|guest\s+(?:access|mode))"
+    r"|(?:disable|turn\s+off)\s+(?:the\s+)?guest\s+(?:access|mode)"
+    r"|guest\s+(?:access|mode)\s+(?:off|end|ended|over)"
+    r"|end\s+(?:the\s+)?guest\s+access\s+mode)(?:\s+(?:now|please|jarvis))*[\s.!]*$", re.I)
+
+# Sensitive home-security commands: still require the enrolled voice.
+SECURITY_RE = re.compile(
+    r"\baway\b|\bguard\b|bedroom\s+(?:monitor|security|camera\s+guard)|\b(?:arm|armed|disarm|disarmed)\b"
+    r"|\b(?:i\s*am|i'?m)\s+(?:leaving|going\s+out|heading\s+out|home|back)\b"
+    r"|\b(?:leaving|going\s+out|heading\s+out)\s+(?:now|the\s+house|home)\b", re.I)
+
+_NUM_UNITS = {"zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+              "for": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_NUM_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+              "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_NUM_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60,
+             "seventy": 70, "eighty": 80, "ninety": 90}
+
+
+def spoken_digits(text: str) -> str:
+    """Turn the number part of a PIN phrase into a digit string.
+    'one two three four' -> '1234', 'twelve thirty four' -> '1234',
+    'forty eight twenty nine' -> '4829', '1, 2, 3, 4' / '1-2-3-4' -> '1234'."""
+    t = (text or "").lower().replace("-", " ")
+    t = re.sub(r"(?<=\d)[,.](?=\d)", "", t)          # 1,234 / 9.012 -> 1234 / 9012
+    toks = re.findall(r"\d+|[a-z]+", t)
+    out: list[str] = []
+    i = 0
+    while i < len(toks):
+        w = toks[i]
+        if w.isdigit():
+            out.append(w)
+        elif w in _NUM_TEENS:
+            out.append(str(_NUM_TEENS[w]))
+        elif w in _NUM_TENS:
+            v = _NUM_TENS[w]
+            if i + 1 < len(toks) and toks[i + 1] in _NUM_UNITS and _NUM_UNITS[toks[i + 1]] != 0:
+                v += _NUM_UNITS[toks[i + 1]]; i += 1
+            out.append(str(v))
+        elif w in _NUM_UNITS:
+            if w in ("o", "for") and not out and not any(
+                    x.isdigit() or x in _NUM_UNITS or x in _NUM_TEENS or x in _NUM_TENS for x in toks[i + 1:]):
+                pass
+            out.append(str(_NUM_UNITS[w]))
+        elif w == "double" and i + 1 < len(toks) and toks[i + 1] in _NUM_UNITS:
+            out.append(str(_NUM_UNITS[toks[i + 1]]) * 2); i += 1
+        elif w == "hundred" and out:
+            pass  # "twelve hundred ..." is not expected; ignore
+        i += 1
+    return "".join(out)
+
+
+def _clean_phrase(text: str) -> str:
+    t, _ = strip_wake(text or "")
+    t = t.lower().replace("\u2019", "'")
+    t = re.sub(r"[^a-z0-9',.\- ]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def parse_guest_pin(text: str) -> tuple[bool, str]:
+    """Return (is_pin_attempt, digits). digits is '' when no/garbled digits."""
+    t = _clean_phrase(text)
+    m = PIN_KW_RE.search(t)
+    if m:
+        rest = (t[:m.start()] + " " + t[m.end():])
+        rest = re.sub(r"\b(?:is|code|pin|number)\b", " ", rest)
+        return True, spoken_digits(rest)
+    # Garbled keyword but exactly the digits of a PIN attempt ("SPIN 1234").
+    if PIN_LOOSE_RE.search(t):
+        d = spoken_digits(t)
+        if len(d) == 4 and len(t.split()) <= 6:
+            return True, d
+    return False, ""
+
+
+def is_guest_lock_phrase(text: str) -> str | None:
+    """'end' for phrases that end guest access, None otherwise."""
+    t = _clean_phrase(text)
+    if parse_guest_pin(text)[0]:
+        return None
+    return "end" if LOCK_RE.match(t) else None
+
+
+def is_security_command(text: str) -> bool:
+    return bool(SECURITY_RE.search(_clean_phrase(text)))
+
+
+def load_guest_pin() -> tuple[str | None, int]:
+    """Read the 4-digit PIN and TTL from the private file on every request, so a
+    changed PIN applies immediately. Never logs the value."""
+    pin, ttl = None, GUEST_DEFAULT_TTL_MIN
+    try:
+        for line in GUEST_PIN_FILE.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, _, v = line.partition("=")
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k == "GUEST_PIN" and re.fullmatch(r"\d{4}", v):
+                pin = v
+            elif k == "GUEST_PIN_TTL_MINUTES":
+                try:
+                    ttl = max(1, min(24 * 60, int(float(v))))
+                except ValueError:
+                    pass
+    except FileNotFoundError:
+        pass
+    except Exception:
+        LOG.warning("guest PIN file unreadable")
+    return pin, ttl
+
+
+class GuestMode:
+    def __init__(self) -> None:
+        self.fails: deque[float] = deque()
+
+    def _read(self) -> dict[str, Any]:
+        try:
+            return json.loads(GUEST_STATE_FILE.read_text())
+        except Exception:
+            return {}
+
+    def _write(self, d: dict[str, Any]) -> None:
+        tmp = GUEST_STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d))
+        os.chmod(tmp, 0o600)
+        tmp.replace(GUEST_STATE_FILE)
+
+    def active_until(self) -> float:
+        return float(self._read().get("until", 0) or 0)
+
+    def active(self) -> bool:
+        return self.active_until() > time.time()
+
+    def enable(self, ttl_min: int) -> float:
+        until = time.time() + ttl_min * 60
+        self._write({"until": until, "enabled_at": time.time()})
+        self.fails.clear()
+        return until
+
+    def disable(self) -> bool:
+        was = self.active()
+        self._write({"until": 0})
+        return was
+
+    def locked_out(self) -> bool:
+        now = time.time()
+        while self.fails and now - self.fails[0] > GUEST_LOCKOUT_S:
+            self.fails.popleft()
+        return len(self.fails) >= GUEST_MAX_FAILS
+
+    def fail(self) -> None:
+        self.fails.append(time.time())
+
+
+GUEST = GuestMode()
+
+
+def redact_pin(text: str | None) -> str | None:
+    """Hide digits of anything that looks like a guest PIN phrase before logging."""
+    if not text:
+        return text
+    if PIN_KW_RE.search(text) or (PIN_LOOSE_RE.search(text) and len(spoken_digits(text)) >= 3):
+        return re.sub(r"\d", "#", text)
+    return text
+
+
 # ----------------------------------------------------------------- wyoming handler
 INFO = Info(asr=[AsrProgram(
     name="voice-gate", description="Voice lock + Speech-to-Phrase, Whisper fallback",
@@ -606,8 +802,10 @@ class GateHandler(AsyncEventHandler):
             _, score, _, mv_info = await do_verify()
 
         used_mv = bool(mv_info and mv_info.get("multi_voice"))
-        if accepted and not used_mv and whisper_task is None:
-            # fast path: speculative Whisper in parallel with STP's last bit
+        if not used_mv and whisper_task is None:
+            # fast path: speculative Whisper in parallel with STP's last bit.
+            # Also for unverified speakers, whose words are now needed to tell
+            # basic commands from security commands / the guest PIN.
             whisper_task = asyncio.create_task(do_whisper(pcm))
 
         if used_mv:
@@ -620,7 +818,7 @@ class GateHandler(AsyncEventHandler):
 
         stp_text, _ = strip_wake(stp_raw) if stp_raw else ("", None)
         rec["score"] = None if score is None else round(score, 4)
-        rec["stp_text"] = stp_raw
+        rec["stp_text"] = redact_pin(stp_raw)
         if mv_info is not None:
             rec["whole_score"] = mv_info["whole_score"]
             if mv_info["win_count"]:
@@ -634,8 +832,22 @@ class GateHandler(AsyncEventHandler):
                 }
 
         if lock and not accepted:
-            rec.update(decision="rejected", stt_engine="none (rejected)", transcript=SENTINEL)
-            text = SENTINEL
+            # Unverified speaker: still transcribe (STP already ran; Whisper only
+            # if STP had no match) so basic commands and the guest PIN work.
+            cand, cand_engine = stp_text, "speech-to-phrase"
+            if not cand:
+                raw = await whisper_task if whisper_task else await do_whisper(pcm)
+                cand, wake = strip_wake(raw)
+                cand_engine = "faster-whisper"
+                rec.update(whisper_raw=raw.strip(), stripped_wake=wake)
+            text, decision, guest_event = self.unverified_decision(cand, rec)
+            rec.update(decision=decision, stt_engine=cand_engine, transcript=text)
+            if text != cand:
+                rec["heard"] = redact_pin(cand)
+            if stp_text and whisper_task and not whisper_task.done():
+                whisper_task.cancel()
+            if guest_event:
+                rec["guest"] = guest_event
         else:
             rec["decision"] = "accepted" if lock else "pass-through"
             if stp_text:
@@ -648,6 +860,12 @@ class GateHandler(AsyncEventHandler):
                 text, wake = strip_wake(raw)
                 rec.update(stt_engine="faster-whisper", whisper_raw=raw.strip(), transcript=text,
                            stripped_wake=wake)
+            g = self.guest_phrase(text, rec)
+            if g is not None:
+                text, ev = g
+                rec.update(heard=redact_pin(rec.get("transcript")), transcript=text, guest=ev, decision=rec["decision"] + " (guest-mode phrase)")
+        if "whisper_raw" in rec:
+            rec["whisper_raw"] = redact_pin(rec["whisper_raw"])
         lat["gate"] = round((time.time() - t0) * 1000)
         lat["listen"] = round((t0 - self.t_start) * 1000) if self.t_start else None
         rec["latency_ms"] = lat
@@ -672,6 +890,38 @@ class GateHandler(AsyncEventHandler):
                      rec.get("stt_engine"), rec["score"], lat["gate"], text)
         ILOG.pending.append(rec)
         return text
+
+
+    # -- guest PIN / command-class policy ---------------------------------
+    def guest_phrase(self, text: str, rec: dict[str, Any]) -> tuple[str, str] | None:
+        """Handle PIN / re-lock phrases. Returns (reply sentinel, event) or None."""
+        attempt, digits = parse_guest_pin(text)
+        if attempt:
+            pin, ttl = load_guest_pin()
+            if GUEST.locked_out():
+                return GUEST_BAD_SENTINEL, "pin_locked_out"
+            if pin is not None and len(digits) == 4 and hmac.compare_digest(digits, pin):
+                GUEST.enable(ttl)
+                rec["guest_ttl_min"] = ttl
+                return GUEST_ON_SENTINEL, "pin_ok"
+            GUEST.fail()
+            return GUEST_BAD_SENTINEL, "pin_wrong"
+        if is_guest_lock_phrase(text):
+            was = GUEST.disable()
+            return (GUEST_OFF_SENTINEL, "locked") if was else (GUEST_NONE_SENTINEL, "lock_noop")
+        return None
+
+    def unverified_decision(self, cand: str, rec: dict[str, Any]) -> tuple[str, str, str | None]:
+        g = self.guest_phrase(cand, rec)
+        if g is not None:
+            return g[0], "guest-" + g[1], g[1]
+        if GUEST.active():
+            return cand, "guest-mode", None
+        if is_security_command(cand):
+            return SENTINEL, "rejected", None
+        if not cand.strip():
+            return SENTINEL, "rejected", None
+        return cand, "accepted-basic (speaker not verified)", None
 
 
 # ----------------------------------------------------------------- HA pipeline poller
@@ -774,13 +1024,13 @@ class HassPoller:
             if rec is None:
                 rec = {"id": dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
                        "ts": _ts(events[0]["timestamp"]), "source": "voice (not via voice-gate)",
-                       "transcript": stt_text}
+                       "transcript": redact_pin(stt_text)}
         else:
             rec = {"id": dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
                    "ts": _ts(events[0]["timestamp"]) if events else time.time(),
-                   "source": "typed", "text": idata.get("intent_input"), "stt_engine": None,
+                   "source": "typed", "text": redact_pin(idata.get("intent_input")), "stt_engine": None,
                    "decision": "typed (login + 2FA, not voice-verified)"}
-        rec.update(pipeline_run_id=run_id, intent_input=idata.get("intent_input"),
+        rec.update(pipeline_run_id=run_id, intent_input=redact_pin(idata.get("intent_input")),
                    handled_by=handled, processed_locally=local, response=speech,
                    response_type=resp.get("response_type"),
                    targets=[t.get("name") for t in ((resp.get("data") or {}).get("success") or [])],
@@ -981,8 +1231,13 @@ async def int_flag_last(request: web.Request) -> web.Response:
 
 
 async def int_status(request: web.Request) -> web.Response:
+    pin, ttl = load_guest_pin()
+    until = GUEST.active_until()
     return web.json_response({"lock_enabled": SETTINGS["lock_enabled"], "threshold": SETTINGS["threshold"],
-                              "enrolled": voiceprint() is not None, "model_loaded": SPK.model is not None})
+                              "enrolled": voiceprint() is not None, "model_loaded": SPK.model is not None,
+                              "guest_pin_configured": pin is not None, "guest_ttl_min": ttl,
+                              "guest_mode_active": until > time.time(),
+                              "guest_mode_until": dt.datetime.fromtimestamp(until).isoformat(timespec="seconds") if until > time.time() else None})
 
 
 async def int_reload(request: web.Request) -> web.Response:

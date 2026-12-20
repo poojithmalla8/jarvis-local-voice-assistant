@@ -15,6 +15,9 @@ speech-to-phrase-token.txt
 homeassistant.txt
 
 # Voice lock data (biometric) and logs
+guest_pin.env
+voice-lock/guest_pin.env
+guest_mode.json
 voiceprint*.npy
 settings.json
 logs/

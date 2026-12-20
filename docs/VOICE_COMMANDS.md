@@ -184,3 +184,19 @@ locally through the **OmniBreeze Wonderfree** custom integration. It has 5 speed
 | "Jarvis, mute the fan" / "turn off fan beep" / "unmute the fan" | Fan beep sound off/on |
 | "Jarvis, is my fan on" / "fan status" | Says on/off, speed, mode and oscillation |
 | "Jarvis, what is the bedroom temperature" / "what's the temperature in my room" | Room temperature from the fan's sensor |
+
+## Voice lock, basic commands and guest PIN (since 2026-12-20)
+
+| Who is speaking | Works without your voice | Still needs your enrolled voice |
+|---|---|---|
+| Anyone in the room | Lights (on/off, brightness, dim/brighten, colors, warm/cool), fan (on/off, speed 1-5, reduce/increase, oscillation, modes, display, sound, status), time, date, weather, room/bedroom temperature, TV / Apple TV / playback (play, pause, volume, mute, TV on/off), routines (goodnight, good morning, movie mode), dashboard questions and general questions | Away Mode / Bedroom Guard on, off and status ("activate away mode", "I'm leaving", "disarm bedroom guard", "I'm back", ...) |
+| Visitor with the guest PIN | Everything, including Away Mode, for 4 hours (GUEST_PIN_TTL_MINUTES) | - |
+
+Guest PIN commands (the PIN is 4 digits; say the digits any way you like):
+
+- Start guest access: "guest pin 1 2 3 4", "guest code one two three four", "unlock voice twelve thirty four"
+- End guest access early: "lock voice" or "end guest access"
+
+Speech-to-Phrase does not know these phrases, so they are transcribed by faster-whisper (about 4-5 s).
+The PIN is stored only in `/mnt/ssd/voice-assistant/voice-lock/guest_pin.env` on the Beelink (mode 600).
+Five wrong PINs within 5 minutes block further PIN attempts for 5 minutes.

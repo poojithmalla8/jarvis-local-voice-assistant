@@ -36,3 +36,13 @@ erase them.
 If you enable Funnel, the Home Assistant login page is on the internet. Use a
 strong password and turn on two-factor authentication
 (**Profile → Security**). The enrollment page has its own basic-auth login.
+
+## Guest PIN
+
+- The 4-digit guest PIN lives only in `/mnt/ssd/voice-assistant/voice-lock/guest_pin.env`
+  (directory mode 700, file mode 600), mounted read-only into voice-gate. It is
+  git-ignored (`guest_pin.env`); only `voice-lock/guest_pin.env.example` is committed.
+- voice-gate never returns or logs the spoken PIN: PIN phrases are replaced by a
+  fixed reply ("guest access enabled" / "guest code not accepted"), and digits in
+  anything that looks like a PIN phrase are masked in the interaction log.
+- Guest mode state (expiry time only) is kept in `voice-gate/guest_mode.json`.

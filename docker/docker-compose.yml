@@ -173,6 +173,8 @@ services:
     volumes:
       - /mnt/ssd/voice-assistant/voice-gate:/data
       - /mnt/ssd/voice-assistant/logs:/logs
+      # Guest PIN file (chmod 600) for temporary full voice access; read-only.
+      - /mnt/ssd/voice-assistant/voice-lock:/voice-lock:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

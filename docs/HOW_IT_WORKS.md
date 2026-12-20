@@ -51,9 +51,16 @@ For every request it:
    recognition model (ECAPA-TDNN from SpeechBrain) and compares it with your
    enrolled voiceprint. The comparison gives a score from -1 to 1.
    - Score **at or above the threshold (0.35)** → accepted.
-   - Score **below 0.35** → rejected. voice-gate returns the text
-     `voice authentication rejected`, and Home Assistant answers that with an
-     **empty** reply, so nothing is spoken and no device is touched.
+   - Score **below 0.35** → the speaker is *not verified*. Since 2026-12-20 the
+     words are still transcribed, and then:
+     - a **guest PIN** phrase ("guest pin 1234") is checked against the private
+       4-digit PIN; if it matches, guest mode starts for 4 hours;
+     - "lock voice" / "end guest access" ends guest mode;
+     - during guest mode every command is allowed;
+     - **Away Mode / Bedroom Guard** commands are rejected: voice-gate returns
+       `voice authentication rejected`, and Home Assistant answers with an
+       **empty** reply, so nothing is spoken and no device is touched;
+     - every other (basic) command is passed on normally.
    - If the TV or another person talks over you, *multi-voice mode* looks at
      short pieces of the audio and keeps only the pieces that sound like you.
 3. **Fast path:** sends the audio to **Speech-to-Phrase**. If it recognizes a
