@@ -15,6 +15,7 @@
 | Tailscale Funnel (optional) | Remote access to HA and the enroll page | Encrypted HTTPS via Tailscale |
 | Google Health integration | Fitbit steps/sleep | Normal Google Health sync |
 | First start | Downloading container images and models | Downloads only |
+| FreeLLMAPI overflow (via ai-brain-llm-router) | Answers slow (>45 s) or very long (>2,500 chars) **general-knowledge** questions | Only the general conversation turns. Home Assistant tools and system prompt are removed first; device control, Away Mode, voice lock / guest PIN, digits and private questions never overflow (see [AI_BRAIN_AND_OVERFLOW.md](AI_BRAIN_AND_OVERFLOW.md)) |
 
 ## Secrets
 

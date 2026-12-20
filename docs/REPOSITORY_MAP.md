@@ -41,6 +41,13 @@ Ports: 10310 Wyoming STT, 10311 enrollment/log page (basic auth), 10312 internal
 | `speech-to-phrase/custom/en/jarvis.yaml` | Extra phrases for the fast command STT |
 | `ollama/Modelfile.jarvis` | Builds the local `jarvis` model from `qwen2.5:1.5b` |
 
+## ai-brain/
+
+| Path | Purpose |
+|---|---|
+| `ai-brain/llm-router/app.py`, `Dockerfile` | Overflow router on 127.0.0.1:8892 used by Hindsight and Jarvis (see `docs/AI_BRAIN_AND_OVERFLOW.md`) |
+| `ai-brain/llm-router.env.example` | Router settings with placeholder values |
+
 ## scripts/
 
 | Script | Purpose |

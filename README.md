@@ -89,6 +89,7 @@ Step-by-step instructions: **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**
 | [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md) | What every file in this repo is |
 | [docs/PRIVACY_AND_SECURITY.md](docs/PRIVACY_AND_SECURITY.md) | Where data lives, secrets handling |
 | [docs/SELF_LEARNING.md](docs/SELF_LEARNING.md) | Safe nightly self-learning: alias learning, LLM few-shot notes, guardrails |
+| [docs/AI_BRAIN_AND_OVERFLOW.md](docs/AI_BRAIN_AND_OVERFLOW.md) | AI Brain stack (Hindsight, vault MCP, FreeLLMAPI) and the 45 s overflow router used by Jarvis |
 
 ## Repository layout
 
@@ -104,6 +105,7 @@ Step-by-step instructions: **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**
 │   └── packages/                # what each phrase does (intent scripts)
 ├── speech-to-phrase/custom/en/  # extra phrases for the fast command STT
 ├── ollama/Modelfile.jarvis      # the local AI model definition
+├── ai-brain/llm-router/         # overflow router (local Ollama first, FreeLLMAPI for slow/long general questions)
 ├── scripts/                     # setup, tuning, tests, self-correction
 ├── systemd/                     # nightly self-correction timer, Away Guard service
 ├── away-guard/                  # local bedroom person detection for Away Mode
