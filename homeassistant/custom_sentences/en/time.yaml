@@ -1,0 +1,17 @@
+# Extra time phrases so Assist matches locally instead of calling the LLM.
+# Built-in English only covers "<what_is> the [current] time" and
+# "what time is it [[right] now]", so "what is the time right now" (and a
+# wake-word prefix left in by STT) used to fall through to Ollama.
+language: "en"
+intents:
+  HassGetCurrentTime:
+    data:
+      - sentences:
+          - "<what_is> the [current] time [[right] now]"
+          - "what time is it [[right] now]"
+          - "tell me what time it is [[right] now]"
+          - "the [current] time [please]"
+          - "(current|local) time"
+          - "[hey] (jarvis | jaffis | javis | jafi) <what_is> the [current] time [[right] now]"
+          - "[hey] (jarvis | jaffis | javis | jafi) what time is it [[right] now]"
+          - "[hey] (jarvis | jaffis | javis | jafi) tell me what time it is [[right] now]"

@@ -1,0 +1,14 @@
+# Jarvis helper intents (handled locally, never sent to the LLM).
+language: "en"
+intents:
+  JarvisVoiceRejected:
+    data:
+      # voice-gate returns this exact transcript when the voice lock rejects
+      - sentences:
+          - "voice authentication rejected"
+  JarvisMarkWrong:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (that was | that's | that is) wrong"
+          - "[hey] [jarvis] mark [the] last (request | answer | command) [as] wrong"
+          - "[hey] [jarvis] you got that wrong"

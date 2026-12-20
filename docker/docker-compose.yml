@@ -1,0 +1,212 @@
+# Voice assistant: Home Assistant + Whisper STT + Piper TTS
+# + openWakeWord + Ollama. No cloud STT/TTS/LLM.
+# Public HTTPS is a second Tailscale node (tailscale-home) Funnel on 443;
+# the Beelink's raspberrypi Funnel ports 443/8443/10000 are left untouched.
+# Data lives on the T5 SSD (better for HA's SQLite recorder and Ollama models).
+# Secrets: ../secrets/*.env (see ../.env.example). Never commit real values.
+name: voice-assistant
+
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - TZ=America/Los_Angeles
+    volumes:
+      - /mnt/ssd/voice-assistant/hass:/config
+      - /etc/localtime:/etc/localtime:ro
+      # Host D-Bus so the Bluetooth integration can reach BlueZ (hci0).
+      - /run/dbus:/run/dbus:ro
+    # docker-default AppArmor blocks D-Bus calls to BlueZ; matter-server uses the same setting.
+    security_opt:
+      - apparmor=unconfined
+    # Lets HA recover a stuck Bluetooth adapter.
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # Host network binds :8123 on all interfaces (LAN + tailnet).
+    # Public HTTPS is provided by the tailscale-home Funnel node, not this container.
+    depends_on:
+      - whisper
+      - piper
+      - openwakeword
+      - ollama
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+  whisper:
+    image: rhasspy/wyoming-whisper:latest
+    container_name: wyoming-whisper
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+    volumes:
+      - /mnt/ssd/voice-assistant/whisper:/data
+    # localhost only; Home Assistant (host network) talks to it here
+    ports:
+      - "127.0.0.1:10300:10300"
+    command: --model small-int8 --language en --beam-size 1
+    mem_limit: 1g
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/10300'"]
+      interval: 30s
+      timeout: 5s
+      retries: 8
+      start_period: 180s
+
+  piper:
+    image: rhasspy/wyoming-piper:latest
+    container_name: wyoming-piper
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+    volumes:
+      - /mnt/ssd/voice-assistant/piper:/data
+    ports:
+      - "127.0.0.1:10200:10200"
+    command: --voice en_US-lessac-medium
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/10200'"]
+      interval: 30s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+
+  openwakeword:
+    image: rhasspy/wyoming-openwakeword:latest
+    container_name: wyoming-openwakeword
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+    volumes:
+      - /mnt/ssd/voice-assistant/openwakeword:/data
+      - /mnt/ssd/voice-assistant/openwakeword:/custom
+    # LAN-reachable so future satellites can use the wake word service directly
+    ports:
+      - "10400:10400"
+    command: --preload-model hey_jarvis --threshold 0.5 --custom-model-dir /custom
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/10400'"]
+      interval: 30s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_NOHISTORY=true
+      - OLLAMA_DISABLE_TELEMETRY=1
+      - DO_NOT_TRACK=true
+      - HF_HUB_DISABLE_TELEMETRY=1
+    volumes:
+      - /mnt/ssd/voice-assistant/ollama:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    mem_limit: 5g
+    cpus: 4.0
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 30s
+
+  # Fast command STT: recognizes only Home Assistant command phrases built from
+  # the exposed entities (retrains on start). Token lives in ~/pi-setup only.
+  speech-to-phrase:
+    image: rhasspy/wyoming-speech-to-phrase:latest
+    container_name: wyoming-speech-to-phrase
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+    env_file:
+      - ../secrets/speech-to-phrase.env
+    entrypoint: ["bash", "-c", "exec bash /run.sh --hass-token \"$$HASS_TOKEN\" --hass-websocket-uri ws://host.docker.internal:8123/api/websocket --retrain-on-start --custom-sentences-dir /custom"]
+    volumes:
+      - /mnt/ssd/voice-assistant/speech-to-phrase/models:/models
+      - /mnt/ssd/voice-assistant/speech-to-phrase/train:/train
+      - /mnt/ssd/voice-assistant/speech-to-phrase/custom:/custom:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:10301:10300"
+    mem_limit: 768m
+    cpus: 2.0
+
+  # Voice lock + router in front of the real STT engines (see voice-gate/app.py).
+  # HA's Jarvis pipeline uses this as its STT. Enrollment/log page on :10311
+  # (served publicly only as /enroll/ via tailscale-home, basic auth).
+  voice-gate:
+    build: ./voice-gate
+    image: voice-gate:local
+    container_name: voice-gate
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - TZ=America/Los_Angeles
+      - HOME=/data
+      - HF_HOME=/data/hf
+      - STP_HOST=speech-to-phrase
+      - WHISPER_HOST=whisper
+      - HASS_WS=ws://host.docker.internal:8123/api/websocket
+    env_file:
+      - ../secrets/voice-gate.env
+    volumes:
+      - /mnt/ssd/voice-assistant/voice-gate:/data
+      - /mnt/ssd/voice-assistant/logs:/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:10310:10310"
+      - "127.0.0.1:10311:10311"
+      - "127.0.0.1:10312:10312"
+    depends_on:
+      - whisper
+      - speech-to-phrase
+    mem_limit: 1536m
+    cpus: 2.0
+
+  # Second Tailscale node so HA can have Funnel on 443 without using the
+  # raspberrypi node's already-taken 443/8443/10000. Userspace networking
+  # avoids a clash with the host tailscaled. State (node key) lives on the
+  # SSD and must never be committed. Auth is interactive: first start prints
+  # a login URL if no key is present. Do not put an auth key in this file.
+  tailscale-home:
+    image: tailscale/tailscale:latest
+    container_name: tailscale-home
+    hostname: home
+    restart: unless-stopped
+    environment:
+      - TS_HOSTNAME=home
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_AUTH_ONCE=true
+      - TS_ACCEPT_DNS=false
+      - TS_SERVE_CONFIG=/config/serve.json
+    volumes:
+      - /mnt/ssd/voice-assistant/tailscale-home/state:/var/lib/tailscale
+      - /mnt/ssd/voice-assistant/tailscale-home/config:/config
+      - ./tailscale-home/entrypoint.sh:/entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 256m

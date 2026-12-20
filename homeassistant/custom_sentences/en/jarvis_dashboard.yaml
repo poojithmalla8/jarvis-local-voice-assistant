@@ -1,0 +1,84 @@
+language: "en"
+lists:
+  calories:
+    range:
+      type: "number"
+      from: 10
+      to: 3000
+  steps:
+    range:
+      type: "number"
+      from: 100
+      to: 30000
+  answer:
+    range:
+      type: "number"
+      from: 1
+      to: 200
+  quest:
+    values:
+      - "push-ups"
+      - "pushups"
+      - "push ups"
+      - "squats"
+      - "sit-ups"
+      - "situps"
+      - "sit ups"
+      - "run"
+      - "walk"
+      - "running"
+      - "walking"
+  meal:
+    wildcard: true
+  item:
+    wildcard: true
+
+intents:
+  JarvisLogCalories:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (log | add) {calories} calories [for {meal}]"
+          - "[hey] [jarvis] (i ate | i had) {calories} calories [for {meal}]"
+  JarvisLogSteps:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (add | log) {steps} steps"
+  JarvisCompleteQuest:
+    data:
+      - sentences:
+          - "[hey] [jarvis] mark [my] {quest} [as] (done | complete | completed)"
+          - "[hey] [jarvis] (complete | finish | finished) [my] {quest}"
+  JarvisAddDailyTodo:
+    data:
+      - sentences:
+          - "[hey] [jarvis] add {item} to [my] (daily to do | daily todo | to do | todo) [list]"
+  JarvisSolveAlarm:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [the] answer is {answer}"
+          - "[hey] [jarvis] alarm answer [is] {answer}"
+          - "[hey] [jarvis] (solve | stop) [the] alarm {answer}"
+  JarvisGetSteps:
+    data:
+      - sentences:
+          - "[hey] [jarvis] how many steps (do i have | have i taken | today) [today]"
+          - "[hey] [jarvis] (what is | what's) my step count [today]"
+          - "[hey] [jarvis] (check | tell me) my steps [today]"
+  JarvisGetSleep:
+    data:
+      - sentences:
+          - "[hey] [jarvis] how did i sleep [last night]"
+          - "[hey] [jarvis] (what is | what's) my sleep (summary | score | report)"
+          - "[hey] [jarvis] how much sleep did i get [last night]"
+  JarvisGetActiveMinutes:
+    data:
+      - sentences:
+          - "[hey] [jarvis] how many active [zone] minutes (do i have | today) [today]"
+          - "[hey] [jarvis] (what is | what's) my workout (progress | status) [today]"
+          - "[hey] [jarvis] (check | tell me) my active [zone] minutes"
+  JarvisGetFitbitBattery:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (what is | what's) my fitbit [air] battery [level]"
+          - "[hey] [jarvis] how much battery does my fitbit [air] have"
+          - "[hey] [jarvis] check [my] fitbit [air] battery"

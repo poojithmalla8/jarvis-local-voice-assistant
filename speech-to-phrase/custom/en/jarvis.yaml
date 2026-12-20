@@ -1,0 +1,21 @@
+# Extra phrases for Speech-to-Phrase (plain sentences; no HA expansion rules).
+# The nightly self-correction job appends learned phrases to auto_learned.yaml.
+language: "en"
+intents:
+  HassGetCurrentTime:
+    data:
+      - sentences:
+          - "[hey] [jarvis] what time is it [right now]"
+          - "[hey] [jarvis] what is the [current] time [right now]"
+          - "[hey] [jarvis] what's the [current] time [right now]"
+          - "[hey] [jarvis] tell me the time"
+  HassGetCurrentDate:
+    data:
+      - sentences:
+          - "[hey] [jarvis] what is (the date | today's date) [today]"
+          - "[hey] [jarvis] what's (the date | today's date) [today]"
+  JarvisMarkWrong:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (that was | that is) wrong"
+          - "[hey] [jarvis] mark [the] last (request | answer | command) [as] wrong"

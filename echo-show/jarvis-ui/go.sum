@@ -1,0 +1,4 @@
+github.com/HuskerMinion/techo5/echod v0.0.0-20261220015614-045104f07350 h1:fv7hbymzz2QojguxSTJfXaDrWBu6asgtOhAf0LCNkyM=
+github.com/HuskerMinion/techo5/echod v0.0.0-20261220015614-045104f07350/go.mod h1:7ur8RvpLoMNKyjLboe1Si8UHLnGJhMWyRLt4Doyh2Pw=
+golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
+golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

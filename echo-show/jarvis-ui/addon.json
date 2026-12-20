@@ -1,0 +1,48 @@
+{
+  "id": "jarvis-ui",
+  "version": "0.1.1",
+  "command": [
+    "jarvis-ui"
+  ],
+  "ports": [],
+  "root": false,
+  "memory_mb": 28,
+  "api": 1,
+  "looks": true,
+  "capabilities": [
+    "screen",
+    "screen.face",
+    "turn.style",
+    "ha.read",
+    "ha.call"
+  ],
+  "ha_read": [
+    "sensor.san_jose_temperature",
+    "sensor.san_jose_weather_condition",
+    "sensor.jarvis_todo_summary",
+    "sensor.jarvis_todo_summary:items_pipe",
+    "input_number.jarvis_steps",
+    "input_number.jarvis_steps_goal",
+    "input_number.jarvis_calories",
+    "input_number.jarvis_calories_goal",
+    "input_text.jarvis_last_meal",
+    "input_boolean.jarvis_quest_pushups",
+    "input_boolean.jarvis_quest_squats",
+    "input_boolean.jarvis_quest_situps",
+    "input_boolean.jarvis_quest_run",
+    "input_boolean.jarvis_alarm_enabled",
+    "input_boolean.jarvis_alarm_ringing",
+    "input_text.jarvis_alarm_question",
+    "input_datetime.jarvis_alarm_time",
+    "binary_sensor.jarvis_bedroom_lights_on",
+    "sensor.jarvis_health_compact"
+  ],
+  "ha_call": [
+    "input_boolean.toggle",
+    "script.jarvis_complete_todo",
+    "script.jarvis_add_calories",
+    "script.jarvis_add_steps",
+    "script.jarvis_toggle_bedroom_devices",
+    "script.jarvis_dismiss_alarm"
+  ]
+}

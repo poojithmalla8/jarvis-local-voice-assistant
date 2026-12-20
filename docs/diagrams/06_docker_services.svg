@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="851.4pt" height="513.36pt" viewBox="0 0 851.4 513.36" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-20T03:29:40.128571</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 513.36 
+L 851.4 513.36 
+L 851.4 -0 
+L 0 -0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 33.147 144.414 
+L 818.253 144.414 
+Q 824.949 144.414 824.949 140.42232 
+L 824.949 113.47848 
+Q 824.949 109.4868 818.253 109.4868 
+L 33.147 109.4868 
+Q 26.451 109.4868 26.451 113.47848 
+L 26.451 140.42232 
+Q 26.451 144.414 33.147 144.414 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #ede7f6; stroke: #5e35b1; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 33.147 185.82768 
+L 818.253 185.82768 
+Q 824.949 185.82768 824.949 181.836 
+L 824.949 154.89216 
+Q 824.949 150.90048 818.253 150.90048 
+L 33.147 150.90048 
+Q 26.451 150.90048 26.451 154.89216 
+L 26.451 181.836 
+Q 26.451 185.82768 33.147 185.82768 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #fff3e0; stroke: #ef6c00; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 33.147 227.24136 
+L 818.253 227.24136 
+Q 824.949 227.24136 824.949 223.24968 
+L 824.949 196.30584 
+Q 824.949 192.31416 818.253 192.31416 
+L 33.147 192.31416 
+Q 26.451 192.31416 26.451 196.30584 
+L 26.451 223.24968 
+Q 26.451 227.24136 33.147 227.24136 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 33.147 268.65504 
+L 818.253 268.65504 
+Q 824.949 268.65504 824.949 264.66336 
+L 824.949 237.71952 
+Q 824.949 233.72784 818.253 233.72784 
+L 33.147 233.72784 
+Q 26.451 233.72784 26.451 237.71952 
+L 26.451 264.66336 
+Q 26.451 268.65504 33.147 268.65504 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 33.147 310.06872 
+L 818.253 310.06872 
+Q 824.949 310.06872 824.949 306.07704 
+L 824.949 279.1332 
+Q 824.949 275.14152 818.253 275.14152 
+L 33.147 275.14152 
+Q 26.451 275.14152 26.451 279.1332 
+L 26.451 306.07704 
+Q 26.451 310.06872 33.147 310.06872 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #fffde7; stroke: #f9a825; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 33.147 351.4824 
+L 818.253 351.4824 
+Q 824.949 351.4824 824.949 347.49072 
+L 824.949 320.54688 
+Q 824.949 316.5552 818.253 316.5552 
+L 33.147 316.5552 
+Q 26.451 316.5552 26.451 320.54688 
+L 26.451 347.49072 
+Q 26.451 351.4824 33.147 351.4824 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 33.147 392.89608 
+L 818.253 392.89608 
+Q 824.949 392.89608 824.949 388.9044 
+L 824.949 361.96056 
+Q 824.949 357.96888 818.253 357.96888 
+L 33.147 357.96888 
+Q 26.451 357.96888 26.451 361.96056 
+L 26.451 388.9044 
+Q 26.451 392.89608 33.147 392.89608 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #fce4ec; stroke: #c2185b; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 33.147 434.30976 
+L 818.253 434.30976 
+Q 824.949 434.30976 824.949 430.31808 
+L 824.949 403.37424 
+Q 824.949 399.38256 818.253 399.38256 
+L 33.147 399.38256 
+Q 26.451 399.38256 26.451 403.37424 
+L 26.451 430.31808 
+Q 26.451 434.30976 33.147 434.30976 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #f3e5f5; stroke: #8e24aa; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 33.147 475.72344 
+L 818.253 475.72344 
+Q 824.949 475.72344 824.949 471.73176 
+L 824.949 444.78792 
+Q 824.949 440.79624 818.253 440.79624 
+L 33.147 440.79624 
+Q 26.451 440.79624 26.451 444.78792 
+L 26.451 471.73176 
+Q 26.451 475.72344 33.147 475.72344 
+z
+" clip-path="url(#pc66c0af6fc)" style="fill: #eceff1; stroke: #455a64; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 17px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #1a237e" x="425.7" y="26.58548" transform="rotate(-0 425.7 26.58548)">Jarvis - Docker Services and Ports</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #455a64" x="425.7" y="43.358269" transform="rotate(-0 425.7 43.358269)">Speech services listen on localhost only; Home Assistant is reachable on the LAN.</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="87.0336" transform="rotate(-0 40.68 87.0336)">Container</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="87.0336" transform="rotate(-0 233.19 87.0336)">Image</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="87.0336" transform="rotate(-0 475.92 87.0336)">Port</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="87.0336" transform="rotate(-0 651.69 87.0336)">Job</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="130.915425" transform="rotate(-0 40.68 130.915425)">homeassistant</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="130.785522" transform="rotate(-0 233.19 130.785522)">ghcr.io/home-assistant/home-assistant</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="130.785522" transform="rotate(-0 475.92 130.785522)">:8123 (LAN + tailnet)</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="130.785522" transform="rotate(-0 651.69 130.785522)">Brain: intents, devices, pipeline</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="172.329105" transform="rotate(-0 40.68 172.329105)">voice-gate</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="172.199202" transform="rotate(-0 233.19 172.199202)">built locally (voice-gate/Dockerfile)</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="172.198851" transform="rotate(-0 475.92 172.198851)">127.0.0.1:10310 / 10311 / 10312</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="172.199202" transform="rotate(-0 651.69 172.199202)">Voice lock, STT router, log, enroll page</text>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="213.742785" transform="rotate(-0 40.68 213.742785)">wyoming-speech-to-phrase</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="213.612882" transform="rotate(-0 233.19 213.612882)">rhasspy/wyoming-speech-to-phrase</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="213.612531" transform="rotate(-0 475.92 213.612531)">127.0.0.1:10301</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="213.612882" transform="rotate(-0 651.69 213.612882)">Fast command speech-to-text</text>
+   </g>
+   <g id="text_19">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="255.156465" transform="rotate(-0 40.68 255.156465)">wyoming-whisper</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="255.026562" transform="rotate(-0 233.19 255.026562)">rhasspy/wyoming-whisper</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="255.026211" transform="rotate(-0 475.92 255.026211)">127.0.0.1:10300</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="255.026562" transform="rotate(-0 651.69 255.026562)">Open-ended speech-to-text</text>
+   </g>
+   <g id="text_23">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="296.570145" transform="rotate(-0 40.68 296.570145)">wyoming-piper</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="296.440242" transform="rotate(-0 233.19 296.440242)">rhasspy/wyoming-piper</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="296.439891" transform="rotate(-0 475.92 296.439891)">127.0.0.1:10200</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="296.440242" transform="rotate(-0 651.69 296.440242)">Text-to-speech (J.A.R.V.I.S. voice)</text>
+   </g>
+   <g id="text_27">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="337.983825" transform="rotate(-0 40.68 337.983825)">wyoming-openwakeword</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="337.853922" transform="rotate(-0 233.19 337.853922)">rhasspy/wyoming-openwakeword</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="337.853571" transform="rotate(-0 475.92 337.853571)">:10400</text>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="337.853922" transform="rotate(-0 651.69 337.853922)">Wake word for future satellites</text>
+   </g>
+   <g id="text_31">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="379.397505" transform="rotate(-0 40.68 379.397505)">ollama</text>
+   </g>
+   <g id="text_32">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="379.267602" transform="rotate(-0 233.19 379.267602)">ollama/ollama</text>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="379.267251" transform="rotate(-0 475.92 379.267251)">127.0.0.1:11434</text>
+   </g>
+   <g id="text_34">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="379.267602" transform="rotate(-0 651.69 379.267602)">Local LLM for open questions</text>
+   </g>
+   <g id="text_35">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="420.810813" transform="rotate(-0 40.68 420.810813)">matter-server</text>
+   </g>
+   <g id="text_36">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="420.681282" transform="rotate(-0 233.19 420.681282)">python-matter-server</text>
+   </g>
+   <g id="text_37">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="420.681282" transform="rotate(-0 475.92 420.681282)">host network</text>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="420.681282" transform="rotate(-0 651.69 420.681282)">Matter devices (TV light)</text>
+   </g>
+   <g id="text_39">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start" x="40.68" y="462.224865" transform="rotate(-0 40.68 462.224865)">tailscale-home</text>
+   </g>
+   <g id="text_40">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="233.19" y="462.094962" transform="rotate(-0 233.19 462.094962)">tailscale/tailscale</text>
+   </g>
+   <g id="text_41">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="475.92" y="462.094962" transform="rotate(-0 475.92 462.094962)">Funnel 443 (optional)</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start" x="651.69" y="462.094611" transform="rotate(-0 651.69 462.094611)">Remote HTTPS access</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pc66c0af6fc">
+   <rect x="7.2" y="7.2" width="837" height="498.96"/>
+  </clipPath>
+ </defs>
+</svg>

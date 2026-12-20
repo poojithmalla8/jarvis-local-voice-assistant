@@ -1,0 +1,4 @@
+# Local "jarvis" model used by Home Assistant's conversation agent.
+# Build with:  docker exec -i ollama ollama create jarvis -f - < ollama/Modelfile.jarvis
+FROM qwen2.5:1.5b
+PARAMETER num_thread 4

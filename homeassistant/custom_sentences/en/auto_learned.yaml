@@ -1,0 +1,9 @@
+# Written by jarvis-selfcorrect.py. Edit or delete freely; revert with
+# jarvis-selfcorrect-revert.sh. The DATA line is what the job reads back.
+# DATA {"HassGetCurrentTime": [{"sentence": "what does the clock say", "slots": {}, "learned": "20261206-113425", "from": ["20261206-033252-1bafaf", "20261206-033303-a3d1e6"]}]}
+language: "en"
+intents:
+  HassGetCurrentTime:
+    data:
+      - sentences:
+          - "what does the clock say"

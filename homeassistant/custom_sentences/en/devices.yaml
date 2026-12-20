@@ -1,0 +1,515 @@
+# Fast local sentences for all connected bedroom devices and daily routines.
+# Handled by intent scripts in packages/jarvis_devices.yaml (never sent to the LLM).
+language: "en"
+lists:
+  pct:
+    range:
+      type: number
+      from: 0
+      to: 100
+  light_color:
+    values:
+      - in: "red"
+        out: "red"
+      - in: "blue"
+        out: "blue"
+      - in: "green"
+        out: "green"
+      - in: "yellow"
+        out: "yellow"
+      - in: "orange"
+        out: "orange"
+      - in: "purple"
+        out: "purple"
+      - in: "violet"
+        out: "violet"
+      - in: "pink"
+        out: "pink"
+      - in: "magenta"
+        out: "magenta"
+      - in: "cyan"
+        out: "cyan"
+      - in: "teal"
+        out: "teal"
+      - in: "white"
+        out: "white"
+      - in: "(warm white|warm)"
+        out: "warm_white"
+      - in: "(soft white|soft)"
+        out: "soft_white"
+      - in: "(cool white|cool|cold white)"
+        out: "cool_white"
+      - in: "(daylight|day light|daylight white)"
+        out: "daylight"
+
+intents:
+  JarvisBedroomBulb1On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> on [the] light [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (1|one|once) (on) [please|now|for me]"
+  JarvisBedroomBulb2On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> on [the] light [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (2|two) (on) [please|now|for me]"
+  JarvisBedroomBulbsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> on [both] [of] [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the] light on [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] bedroom light too [please|now|for me]"
+  JarvisFloorLamp1On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) (on) [please|now|for me]"
+  JarvisFloorLamp2On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) (on) [please|now|for me]"
+  JarvisFloorLampsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) (on) [please|now|for me]"
+  JarvisTvLightOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) (on) [please|now|for me]"
+  JarvisAllLightsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn everything on [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights) (on) [please|now|for me]"
+  JarvisTvOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|switch|power) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) on [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [switch] [the|my] (tv|t v|television|tcl|tcl tv|tcl television) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] power (on) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) [please|now|for me]"
+  JarvisAppleTvOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|switch|power) [the|my] (apple tv|apple t v|apple television) on [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (apple tv|apple t v|apple television) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [switch] [the|my] (apple tv|apple t v|apple television) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] power (on) [the|my] (apple tv|apple t v|apple television) [please|now|for me]"
+  JarvisBedroomBulb1Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the] light [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (1|one|once) (off|out) [please|now|for me]"
+  JarvisBedroomBulb2Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the] light [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (2|two) (off|out) [please|now|for me]"
+  JarvisBedroomBulbsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [both] [of] [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the] light (off|out) [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) (off|out) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] bedroom light too [please|now|for me]"
+  JarvisFloorLamp1Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) (off|out) [please|now|for me]"
+  JarvisFloorLamp2Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) (off|out) [please|now|for me]"
+  JarvisFloorLampsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) (off|out) [please|now|for me]"
+  JarvisTvLightOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) (off|out) [please|now|for me]"
+  JarvisAllLightsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn everything (off|out) [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights) (off|out) [please|now|for me]"
+  JarvisTvOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|switch|power) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) off [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [switch] [the|my] (tv|t v|television|tcl|tcl tv|tcl television) (off) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] power (off) [the|my] (tv|t v|television|tcl|tcl tv|tcl television) [please|now|for me]"
+  JarvisAppleTvOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|switch|power) [the|my] (apple tv|apple t v|apple television) off [please|now]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [the|my] (apple tv|apple t v|apple television) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [switch] [the|my] (apple tv|apple t v|apple television) (off) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] power (off) [the|my] (apple tv|apple t v|apple television) [please|now|for me]"
+  JarvisBedroomDim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) down [please|now|for me]"
+  JarvisBedroomBrighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> ((both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light)) up [please|now|for me]"
+  JarvisFloorDim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) down [please|now|for me]"
+  JarvisFloorBrighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp)|[the|my] (floor|floor standing) lamp (1|one)|[the|my] (floor|floor standing) lamp (2|two)) up [please|now|for me]"
+  JarvisTvLightDim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) down [please|now|for me]"
+  JarvisTvLightBrighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) up [please|now|for me]"
+  JarvisAllDim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) down [please|now|for me]"
+  JarvisAllBrighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> ((all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|everything|[the|my] lights)|[the] lights) up [please|now|for me]"
+  JarvisMediaPause:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] pause [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] pause [the] (video|movie|show) [please|now|for me]"
+  JarvisMediaPlay:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (play|resume|unpause|continue) [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (resume|continue) (playing|playback) [please|now|for me]"
+  JarvisMediaStop:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] stop [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+  JarvisMediaMute:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] mute [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)|the sound|the volume] [please|now|for me]"
+  JarvisMediaUnmute:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] unmute [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)|the sound|the volume] [please|now|for me]"
+  JarvisMediaVolUp:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (volume up|turn [the] volume up|increase [the] volume|raise [the] volume|louder|make it louder) [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn ([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the] volume [please|now|for me]"
+  JarvisMediaVolDown:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (volume down|turn [the] volume down|decrease [the] volume|lower [the] volume|quieter|make it quieter) [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn ([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the] volume [please|now|for me]"
+  JarvisMediaNext:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (next|skip) [(track|episode|song)] [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+  JarvisMediaPrev:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (previous|last) (track|episode|song) [([the|my] (tv|t v|television|tcl|tcl tv|tcl television)|[the|my] (apple tv|apple t v|apple television)|it)] [please|now|for me]"
+  JarvisGoodnight:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (goodnight|good night|going to sleep|i am going to sleep|i'm going to sleep|going to bed|i am going to bed|i'm going to bed|bedtime|time for bed|sleep mode) [jarvis] [please|now|for me]"
+  JarvisMovieMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (movie mode|movie time|movie night|cinema mode|let's watch a movie|lets watch a movie) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (start|activate|enable) movie (mode|time) [please|now|for me]"
+  JarvisGoodMorning:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (good morning|i am up|i'm up|i am awake|i'm awake|morning mode) [jarvis] [please|now|for me]"
+  JarvisWeather:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(what is|what's|how is|how's) the] weather [(like|today|outside|right now|today outside)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (what is|what's) [the] (temperature|temp) (outside|today) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] is it (cold|hot|raining) outside [please|now|for me]"
+  HassGetCurrentDate:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (what is|what's) [the|today's] date [today] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] what day is it [today] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (what is|what's) today [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] today's date [please|now|for me]"
+  JarvisBedroom1Brightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+  JarvisBedroom2Brightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the|my] (bedroom|bed room) (light|lamp) (2|two) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (2|two) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (2|two) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (2|two) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+  JarvisBedroomBrightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) to [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) ([both [of]] [the|my] (bedroom|bed room) (lights|lamps)|[the|my] (bedroom|bed room) light (1|one) and [(bedroom|bed room) light] (2|two)) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] ([both [of]] [the|my] (bedroom|bed room) (lights|lamps)|[the|my] (bedroom|bed room) light (1|one) and [(bedroom|bed room) light] (2|two)) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (bedroom|bed room) (lights|lamps)|[the|my] (bedroom|bed room) light (1|one) and [(bedroom|bed room) light] (2|two)) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (bedroom|bed room) (lights|lamps)|[the|my] (bedroom|bed room) light (1|one) and [(bedroom|bed room) light] (2|two)) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [please|now|for me]"
+  JarvisFloor1Brightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the|my] (floor|floor standing) lamp (1|one) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (floor|floor standing) lamp (1|one) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+  JarvisFloor2Brightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the|my] (floor|floor standing) lamp (2|two) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (floor|floor standing) lamp (2|two) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+  JarvisFloorBrightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] floor lamps) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] floor lamps) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] floor lamps) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] floor lamps) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [please|now|for me]"
+  JarvisTvLightBrightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+  JarvisAllBrightness:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) (all [of] [the|my] lights|all [of] [the|my] bedroom lights|[the] lights) [brightness|bright] [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [of] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|[the] lights) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|[the] lights) [brightness] [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|[the] lights) [to|at] {pct} (percent|%) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the brightness of] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [brightness] [level] [to|at] {pct} [percent|%] [brightness] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [of] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [to|at] {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [brightness] to {pct} [percent|%] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put) [the] brightness [to|at] {pct} [percent|%] (on|for|of) (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|put|dim|lower|reduce|turn down|increase|raise|brighten|bring|adjust) [the] brightness [to|at] {pct} [percent|%] [please|now|for me]"
+  JarvisColorB1:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+  JarvisColorB2:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (bedroom|bed room) (light|lamp) (2|two) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+  JarvisColorBB:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) (both [of] [the|my] bedroom lights|both [of] [the|my] bedroom lamps|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|[the|my] (bedroom|bed room) (lights|lamps)|[the|my] bedroom light) [please|now|for me]"
+  JarvisColorF1:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] [the|my] (floor|floor standing) lamp (1|one) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] [the|my] (floor|floor standing) lamp (1|one) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (1|one) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+  JarvisColorF2:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] [the|my] (floor|floor standing) lamp (2|two) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] [the|my] (floor|floor standing) lamp (2|two) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (floor|floor standing) lamp (2|two) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+  JarvisColorFF:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) ([both [of]] [the|my] (floor|floor standing) lamps|[the|my] (floor|floor standing) lamp (1|one) and [(floor|floor standing) lamp] (2|two)|[the|my] (floor|floor standing) lamp) [please|now|for me]"
+  JarvisColorTV:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) [the|my] (tv|t v|television) (light|lights|backlight|back light|backlights) [please|now|for me]"
+  JarvisColorALL:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the color of] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [color|light|lights] [color] [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [the] color [of] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [to|into] [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [color] to [a|the] {light_color} [color] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (set|change|make|turn|switch|put) [a|the] {light_color} [color] (on|for) (all [of] [the|my] lights|all [of] [the|my] bedroom lights|every light|[the|my] lights|everything) [please|now|for me]"
+  JarvisB1Dim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [a bit|a little|slightly|down] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (bedroom|bed room) (light|lamp) (1|one|once) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (bedroom|bed room) (light|lamp) (1|one|once) down [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+  JarvisB1Brighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [a bit|a little|slightly] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (bedroom|bed room) (light|lamp) (1|one|once) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (bedroom|bed room) (light|lamp) (1|one|once) up [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (1|one|once) [please|now|for me]"
+  JarvisB2Dim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [a bit|a little|slightly|down] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (bedroom|bed room) (light|lamp) (2|two) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the|my] (bedroom|bed room) (light|lamp) (2|two) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (bedroom|bed room) (light|lamp) (2|two) down [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+  JarvisB2Brighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [a bit|a little|slightly] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (bedroom|bed room) (light|lamp) (2|two) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the|my] (bedroom|bed room) (light|lamp) (2|two) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (bedroom|bed room) (light|lamp) (2|two) up [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise) [the] brightness [of] [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
+  JarvisF1Dim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] [the|my] (floor|floor standing) lamp (1|one) [a bit|a little|slightly|down] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (floor|floor standing) lamp (1|one) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the|my] (floor|floor standing) lamp (1|one) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (floor|floor standing) lamp (1|one) down [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+  JarvisF1Brighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] [the|my] (floor|floor standing) lamp (1|one) [a bit|a little|slightly] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (floor|floor standing) lamp (1|one) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the|my] (floor|floor standing) lamp (1|one) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (floor|floor standing) lamp (1|one) up [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise) [the] brightness [of] [the|my] (floor|floor standing) lamp (1|one) [please|now|for me]"
+  JarvisF2Dim:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the brightness of] [the|my] (floor|floor standing) lamp (2|two) [a bit|a little|slightly|down] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (floor|floor standing) lamp (2|two) (dimmer|less bright) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn down [the|my] (floor|floor standing) lamp (2|two) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) down [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (floor|floor standing) lamp (2|two) down [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (dim|lower|decrease|reduce) [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+  JarvisF2Brighten:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (brighten|raise|increase) [the brightness of] [the|my] (floor|floor standing) lamp (2|two) [a bit|a little|slightly] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] make [the|my] (floor|floor standing) lamp (2|two) brighter [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn up [the|my] (floor|floor standing) lamp (2|two) [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) up [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (floor|floor standing) lamp (2|two) up [a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise) [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Beelink Health Scanner & Auto-Healer every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+RandomizedDelaySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

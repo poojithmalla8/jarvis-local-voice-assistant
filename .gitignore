@@ -1,0 +1,54 @@
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+secrets/
+pi-setup/
+*password*.txt
+*token*.txt
+*credentials*
+*.pem
+*.key
+voice-enroll.txt
+voice-gate-token.txt
+speech-to-phrase-token.txt
+homeassistant.txt
+
+# Voice lock data (biometric) and logs
+voiceprint*.npy
+settings.json
+logs/
+*.wav
+*.mp3
+selfcorrect/
+tailscale-home/state/
+tailscale_state/
+
+# Home Assistant runtime data
+.storage/
+*.db
+*.db-shm
+*.db-wal
+home-assistant.log*
+.ha_run.lock
+tts/
+.cloud/
+
+# Backups
+*.bak
+*.bak-*
+*.bak.*
+
+# Python / Go build output
+__pycache__/
+*.pyc
+.venv/
+venv/
+jarvis-ui-amd64
+jarvis-ui-arm
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

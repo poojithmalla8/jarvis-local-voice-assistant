@@ -1,0 +1,10 @@
+[Unit]
+Description=Jarvis nightly self-correction (local, safe fixes only)
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/python3 /home/YOUR_USER/src/voice-assistant/scripts/jarvis-selfcorrect.py
+StandardOutput=append:/mnt/ssd/voice-assistant/selfcorrect/run.log
+StandardError=append:/mnt/ssd/voice-assistant/selfcorrect/run.log

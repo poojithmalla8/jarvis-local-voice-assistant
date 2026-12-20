@@ -1,0 +1,82 @@
+# Home Assistant - local STT/TTS/LLM. Public UI via a separate Tailscale
+# Funnel node (home.YOUR-TAILNET.ts.net). Do not add cloud STT, TTS, or LLM.
+# Analytics stay opted out (see onboarding + scripts/configure-ha.py).
+
+default_config:
+
+homeassistant:
+  packages: !include_dir_named packages
+  name: Home
+  time_zone: America/Los_Angeles
+  unit_system: us_customary
+  currency: USD
+  country: US
+  language: en
+  internal_url: http://192.168.1.10:8123
+  external_url: https://home.YOUR-TAILNET.ts.net
+  # TOTP is available in Profile -> Security. Do not enroll for the user here.
+  auth_mfa_modules:
+    - type: totp
+
+# HA 2026.12 stores HTTP settings in .storage/http after first boot
+# (yaml_migration_done). The values below are documentation; the live
+# proxy settings were applied with the http/config WebSocket API.
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - "::1"
+    - 172.21.0.6
+    - 172.21.0.0/16
+    - 172.16.0.0/12
+  ip_ban_enabled: true
+  login_attempts_threshold: 5
+
+recorder:
+  purge_keep_days: 10
+
+logger:
+  default: warning
+  logs:
+    homeassistant.components.http.forwarded: info
+    homeassistant.components.wyoming: info
+    homeassistant.components.ollama: info
+    homeassistant.components.assist_pipeline: info
+    homeassistant.components.conversation: info
+
+# A simple toggle so Assist can test "turn on/off" with a local intent.
+# Only this and the shopping list are exposed to Assist (see optimize script).
+input_boolean:
+  test_light:
+    name: Test light
+    icon: mdi:lightbulb
+
+# Jarvis helpers. JarvisVoiceRejected answers the voice-gate sentinel locally,
+# so rejected audio never reaches Whisper or the LLM. JarvisMarkWrong flags the
+# previous request in the local interaction log (voice-gate internal API).
+intent_script:
+  JarvisVoiceRejected:
+    # Silent: rejected audio (TV/room chatter picked up by false wakes or
+    # follow-up listening) produces no speech, so the pipeline skips TTS.
+    speech:
+      text: ""
+  JarvisMarkWrong:
+    action:
+      - action: rest_command.jarvis_flag_last
+    speech:
+      text: "Okay, I marked the last request as wrong."
+
+rest_command:
+  jarvis_flag_last:
+    url: http://127.0.0.1:10312/flag-last
+    method: POST
+    content_type: application/json
+    payload: '{"note": "marked wrong from Home Assistant"}'
+
+script:
+  jarvis_mark_last_wrong:
+    alias: "Jarvis: mark last request wrong"
+    icon: mdi:flag
+    sequence:
+      - action: rest_command.jarvis_flag_last
+

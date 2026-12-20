@@ -1,0 +1,545 @@
+# Jarvis Dashboard & Voice Controls Package
+# Updated 2026-12-20 with live Google Health / Fitbit Air integration.
+
+rest:
+  - resource: "https://api.open-meteo.com/v1/forecast?latitude=37.3382&longitude=-121.8863&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=1"
+    scan_interval: 600
+    sensor:
+      - name: "San Jose Temperature"
+        unique_id: jarvis_san_jose_temperature
+        value_template: "{{ value_json.current.temperature_2m | round(0) | int }}"
+        unit_of_measurement: "°F"
+        device_class: temperature
+        json_attributes_path: "$.current"
+        json_attributes:
+          - apparent_temperature
+          - relative_humidity_2m
+          - weather_code
+      - name: "San Jose Weather Condition"
+        unique_id: jarvis_san_jose_weather_condition
+        value_template: >-
+          {% set c = value_json.current.weather_code | int(-1) %}
+          {% if c == 0 %}Clear
+          {% elif c == 1 %}Mostly Clear
+          {% elif c == 2 %}Partly Cloudy
+          {% elif c == 3 %}Overcast
+          {% elif c in [45, 48] %}Foggy
+          {% elif c in [51, 53, 55, 56, 57] %}Drizzle
+          {% elif c in [61, 63, 65, 66, 67] %}Rain
+          {% elif c in [71, 73, 75, 77] %}Snow
+          {% elif c in [80, 81, 82] %}Showers
+          {% elif c in [95, 96, 99] %}Thunderstorm
+          {% else %}Clear{% endif %}
+
+input_number:
+  jarvis_steps:
+    name: "Jarvis Daily Steps"
+    min: 0
+    max: 30000
+    step: 1
+    unit_of_measurement: "steps"
+    mode: box
+    icon: mdi:walk
+  jarvis_steps_goal:
+    name: "Jarvis Steps Goal"
+    min: 1000
+    max: 30000
+    step: 500
+    initial: 12000
+    unit_of_measurement: "steps"
+    mode: box
+    icon: mdi:flag-checkered
+  jarvis_calories:
+    name: "Jarvis Daily Calories"
+    min: 0
+    max: 6000
+    step: 10
+    unit_of_measurement: "kcal"
+    mode: box
+    icon: mdi:fire
+  jarvis_calories_goal:
+    name: "Jarvis Calories Goal"
+    min: 1000
+    max: 5000
+    step: 50
+    initial: 2200
+    unit_of_measurement: "kcal"
+    mode: box
+    icon: mdi:silverware-fork-knife
+  jarvis_alarm_answer:
+    name: "Jarvis Alarm Answer"
+    min: 0
+    max: 999
+    step: 1
+    mode: box
+    icon: mdi:calculator
+
+input_boolean:
+  jarvis_quest_pushups:
+    name: "Daily Quest: Push-ups"
+    icon: mdi:arm-flex
+  jarvis_quest_squats:
+    name: "Daily Quest: Squats"
+    icon: mdi:human-handsdown
+  jarvis_quest_situps:
+    name: "Daily Quest: Sit-ups"
+    icon: mdi:yoga
+  jarvis_quest_run:
+    name: "Daily Quest: Run / Walk"
+    icon: mdi:run
+  jarvis_alarm_enabled:
+    name: "Jarvis Puzzle Alarm"
+    icon: mdi:alarm
+  jarvis_alarm_ringing:
+    name: "Jarvis Alarm Ringing"
+    icon: mdi:alarm-light
+
+input_text:
+  jarvis_last_meal:
+    name: "Jarvis Last Meal"
+    max: 120
+    initial: "None logged yet"
+    icon: mdi:food
+  jarvis_alarm_question:
+    name: "Jarvis Alarm Question"
+    max: 64
+    initial: ""
+    icon: mdi:help-circle
+
+input_datetime:
+  jarvis_alarm_time:
+    name: "Jarvis Puzzle Alarm Time"
+    has_date: false
+    has_time: true
+    initial: "08:30:00"
+    icon: mdi:clock-alert
+
+template:
+  - trigger:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: todo.daily_to_do
+      - trigger: event
+        event_type: jarvis_refresh_todo
+    action:
+      - action: todo.get_items
+        target:
+          entity_id: todo.daily_to_do
+        data:
+          status: needs_action
+        response_variable: todo_resp
+    sensor:
+      - name: "Jarvis Todo Summary"
+        unique_id: jarvis_todo_summary
+        state: "{{ todo_resp['todo.daily_to_do']['items'] | length }}"
+        attributes:
+          items_pipe: "{{ todo_resp['todo.daily_to_do']['items'][:8] | map(attribute='summary') | join('||') }}"
+
+  - sensor:
+      - name: "Jarvis Sleep Summary"
+        unique_id: jarvis_sleep_summary
+        icon: mdi:sleep
+        state: >-
+          {% set asleep_m = (states('sensor.bedroom_poojith_time_asleep') | float(0) * 60) | round(0) | int %}
+          {% set deep_m = (states('sensor.bedroom_poojith_deep_sleep') | float(0) * 60) | round(0) | int %}
+          {% set rem_m = (states('sensor.bedroom_poojith_rem_sleep') | float(0) * 60) | round(0) | int %}
+          {% if asleep_m <= 0 %}
+            No sleep logged
+          {% else %}
+            {{ asleep_m // 60 }}h {{ asleep_m % 60 }}m (Deep {{ deep_m // 60 }}h{{ deep_m % 60 }}m, REM {{ rem_m }}m)
+          {% endif %}
+        attributes:
+          total_hm: >-
+            {% set m = (states('sensor.bedroom_poojith_time_asleep') | float(0) * 60) | round(0) | int %}
+            {{ (m // 60) ~ 'h ' ~ (m % 60) ~ 'm' if m > 0 else '0m' }}
+          deep_hm: >-
+            {% set m = (states('sensor.bedroom_poojith_deep_sleep') | float(0) * 60) | round(0) | int %}
+            {{ ((m // 60) ~ 'h ' ~ (m % 60) ~ 'm') if m >= 60 else (m ~ 'm') }}
+          rem_hm: >-
+            {% set m = (states('sensor.bedroom_poojith_rem_sleep') | float(0) * 60) | round(0) | int %}
+            {{ ((m // 60) ~ 'h ' ~ (m % 60) ~ 'm') if m >= 60 else (m ~ 'm') }}
+          light_hm: >-
+            {% set m = (states('sensor.bedroom_poojith_light_sleep') | float(0) * 60) | round(0) | int %}
+            {{ ((m // 60) ~ 'h ' ~ (m % 60) ~ 'm') if m >= 60 else (m ~ 'm') }}
+          score: >-
+            {% set asleep_m = (states('sensor.bedroom_poojith_time_asleep') | float(0) * 60) %}
+            {% set inbed_m = (states('sensor.bedroom_poojith_time_in_bed') | float(0) * 60) %}
+            {% set deep_m = (states('sensor.bedroom_poojith_deep_sleep') | float(0) * 60) %}
+            {% set rem_m = (states('sensor.bedroom_poojith_rem_sleep') | float(0) * 60) %}
+            {% if asleep_m <= 0 %}
+              0
+            {% else %}
+              {% set dur_pts = [55, (asleep_m / 480.0) * 55.0] | min %}
+              {% set eff_pts = [20, ((asleep_m / ([1, inbed_m] | max)) * 20.0)] | min %}
+              {% set stage_pts = [25, (((deep_m + rem_m) / ([1, asleep_m] | max)) / 0.40) * 25.0] | min %}
+              {{ (dur_pts + eff_pts + stage_pts) | round(0) | int }}
+            {% endif %}
+          rhr: "{{ states('sensor.bedroom_poojith_resting_heart_rate') | float(0) | round(0) | int }}"
+          hrv: "{{ states('sensor.bedroom_poojith_heart_rate_variability') | float(0) | round(0) | int }}"
+
+      - name: "Jarvis Active Zone Minutes"
+        unique_id: jarvis_active_zone_minutes
+        unit_of_measurement: "min"
+        icon: mdi:run-fast
+        state: "{{ states('sensor.bedroom_poojith_active_zone_minutes') | int(0) }}"
+
+      - name: "Jarvis Health Compact"
+        unique_id: jarvis_health_compact
+        icon: mdi:heart-pulse
+        state: >-
+          {% set m = (states('sensor.bedroom_poojith_time_asleep') | float(0) * 60) | round(0) | int %}
+          {% set azm = states('sensor.bedroom_poojith_active_zone_minutes') | int(0) %}
+          {% set sleep_txt = ((m // 60) ~ 'h ' ~ (m % 60) ~ 'm') if m > 0 else '--' %}
+          Sleep {{ sleep_txt }} • {{ azm }}m active
+
+  - binary_sensor:
+      - name: "Jarvis Bedroom Lights On"
+        unique_id: jarvis_bedroom_lights_on
+        state: >-
+          {% set entities = area_entities('Bedroom') | default([]) %}
+          {% set lights = entities | select('match', '^light\.') | reject('eq', 'light.bedroom_jarvis_screen') | list %}
+          {% set switches = entities | select('match', '^switch\.') | reject('match', '^switch\.bedroom_jarvis_') | list %}
+          {% set targets = lights + switches %}
+          {% if targets | length > 0 %}
+            {{ targets | select('is_state', 'on') | list | length > 0 }}
+          {% else %}
+            {{ is_state('input_boolean.test_light', 'on') }}
+          {% endif %}
+
+script:
+  jarvis_complete_todo:
+    alias: "Jarvis: Complete Daily To-Do Item"
+    fields:
+      item:
+        description: "Summary of the to-do item to mark completed"
+    sequence:
+      - action: todo.update_item
+        target:
+          entity_id: todo.daily_to_do
+        data:
+          item: "{{ item }}"
+          status: completed
+      - event: jarvis_refresh_todo
+
+  jarvis_add_calories:
+    alias: "Jarvis: Add Calories"
+    fields:
+      amount:
+        description: "Calories to add"
+      meal:
+        description: "Optional meal label"
+    sequence:
+      - variables:
+          amt: "{{ amount | int(0) }}"
+          new_total: "{{ [6000, (states('input_number.jarvis_calories') | int(0)) + amt] | min }}"
+          label: "{{ meal if meal is defined and meal | trim != '' else ('Quick +' ~ amt ~ ' kcal') }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.jarvis_calories
+        data:
+          value: "{{ new_total }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_last_meal
+        data:
+          value: "{{ label ~ ' (' ~ amt ~ ' kcal)' if meal is defined and meal | trim != '' else label }}"
+
+  jarvis_add_steps:
+    alias: "Jarvis: Add Steps"
+    fields:
+      amount:
+        description: "Steps to add"
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.jarvis_steps
+        data:
+          value: "{{ [30000, (states('input_number.jarvis_steps') | int(0)) + (amount | int(0))] | min }}"
+
+  jarvis_toggle_bedroom_devices:
+    alias: "Jarvis: Toggle Bedroom Lights & Switches"
+    sequence:
+      - variables:
+          entities: "{{ area_entities('Bedroom') | default([]) }}"
+          lights: "{{ entities | select('match', '^light\\.') | reject('eq', 'light.bedroom_jarvis_screen') | list }}"
+          switches: "{{ entities | select('match', '^switch\\.') | reject('match', '^switch\\.bedroom_jarvis_') | list }}"
+          targets: "{{ lights + switches }}"
+          any_on: "{{ targets | select('is_state', 'on') | list | length > 0 }}"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ targets | length > 0 and any_on }}"
+            sequence:
+              - action: homeassistant.turn_off
+                target:
+                  entity_id: "{{ targets }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ targets | length > 0 and not any_on }}"
+            sequence:
+              - action: homeassistant.turn_on
+                target:
+                  entity_id: "{{ targets }}"
+        default:
+          - action: input_boolean.toggle
+            target:
+              entity_id: input_boolean.test_light
+
+  jarvis_trigger_puzzle_alarm:
+    alias: "Jarvis: Trigger Puzzle Alarm"
+    sequence:
+      - variables:
+          a: "{{ range(12, 49) | random }}"
+          b: "{{ range(11, 39) | random }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_alarm_question
+        data:
+          value: "{{ a }} + {{ b }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.jarvis_alarm_answer
+        data:
+          value: "{{ a + b }}"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.jarvis_alarm_ringing
+
+  jarvis_dismiss_alarm:
+    alias: "Jarvis: Dismiss Puzzle Alarm"
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.jarvis_alarm_ringing
+
+automation:
+  - id: jarvis_sync_fitbit_steps
+    alias: "Jarvis: Auto-Sync Google Health Steps"
+    trigger:
+      - trigger: state
+        entity_id: sensor.bedroom_poojith_steps
+      - trigger: homeassistant
+        event: start
+    condition:
+      - condition: template
+        value_template: "{{ states('sensor.bedroom_poojith_steps') | is_number }}"
+    action:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.jarvis_steps
+        data:
+          value: "{{ [30000, states('sensor.bedroom_poojith_steps') | float(0) | round(0) | int] | min }}"
+
+  - id: jarvis_sync_fitbit_calories
+    alias: "Jarvis: Auto-Sync Google Health Calories Consumed (when > 0)"
+    trigger:
+      - trigger: state
+        entity_id: sensor.bedroom_poojith_calories_consumed
+    condition:
+      - condition: template
+        value_template: "{{ states('sensor.bedroom_poojith_calories_consumed') | float(0) > 0 }}"
+    action:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.jarvis_calories
+        data:
+          value: "{{ [6000, states('sensor.bedroom_poojith_calories_consumed') | float(0) | round(0) | int] | min }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_last_meal
+        data:
+          value: "Google Health synced"
+
+  - id: jarvis_midnight_reset
+    alias: "Jarvis: Midnight Daily Quest & Calorie Reset"
+    trigger:
+      - trigger: time
+        at: "00:00:05"
+    action:
+      - action: input_number.set_value
+        target:
+          entity_id:
+            - input_number.jarvis_steps
+            - input_number.jarvis_calories
+        data:
+          value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_last_meal
+        data:
+          value: "None logged yet"
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+            - input_boolean.jarvis_quest_pushups
+            - input_boolean.jarvis_quest_squats
+            - input_boolean.jarvis_quest_situps
+            - input_boolean.jarvis_quest_run
+
+  - id: jarvis_puzzle_alarm_schedule
+    alias: "Jarvis: Puzzle Alarm Schedule"
+    trigger:
+      - trigger: time
+        at: input_datetime.jarvis_alarm_time
+    condition:
+      - condition: state
+        entity_id: input_boolean.jarvis_alarm_enabled
+        state: "on"
+    action:
+      - action: script.jarvis_trigger_puzzle_alarm
+
+  - id: jarvis_puzzle_alarm_loop
+    alias: "Jarvis: Puzzle Alarm Announcement Loop"
+    mode: single
+    trigger:
+      - trigger: state
+        entity_id: input_boolean.jarvis_alarm_ringing
+        to: "on"
+    action:
+      - repeat:
+          while:
+            - condition: state
+              entity_id: input_boolean.jarvis_alarm_ringing
+              state: "on"
+            - condition: template
+              value_template: "{{ repeat.index <= 20 }}"
+          sequence:
+            - action: assist_satellite.announce
+              target:
+                entity_id: assist_satellite.bedroom_jarvis_assist_satellite
+              data:
+                message: "Good morning Poojith! Wake up! To stop the alarm, say the answer is, followed by what {{ states('input_text.jarvis_alarm_question') }} equals."
+            - delay:
+                seconds: 25
+
+intent_script:
+  JarvisLogCalories:
+    action:
+      - action: script.jarvis_add_calories
+        data:
+          amount: "{{ calories | int(0) }}"
+          meal: "{{ meal | default('') }}"
+    speech:
+      text: >-
+        {% set new_tot = [6000, (states('input_number.jarvis_calories') | int(0)) + (calories | int(0))] | min %}
+        {% set goal = states('input_number.jarvis_calories_goal') | int(2200) %}
+        Logged {{ calories }} calories. You are at {{ new_tot }} of {{ goal }} calories today.
+
+  JarvisLogSteps:
+    action:
+      - action: script.jarvis_add_steps
+        data:
+          amount: "{{ steps | int(0) }}"
+    speech:
+      text: >-
+        {% set new_steps = [30000, (states('input_number.jarvis_steps') | int(0)) + (steps | int(0))] | min %}
+        {% set goal = states('input_number.jarvis_steps_goal') | int(12000) %}
+        Added {{ steps }} steps. You are at {{ new_steps }} of {{ goal }} steps today.
+
+  JarvisCompleteQuest:
+    action:
+      - variables:
+          q: "{{ quest | lower }}"
+      - choose:
+          - conditions: "{{ 'push' in q }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target: { entity_id: input_boolean.jarvis_quest_pushups }
+          - conditions: "{{ 'squat' in q }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target: { entity_id: input_boolean.jarvis_quest_squats }
+          - conditions: "{{ 'sit' in q }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target: { entity_id: input_boolean.jarvis_quest_situps }
+          - conditions: "{{ 'run' in q or 'walk' in q }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target: { entity_id: input_boolean.jarvis_quest_run }
+    speech:
+      text: "Daily quest {{ quest }} marked complete. Keep leveling up!"
+
+  JarvisAddDailyTodo:
+    action:
+      - action: todo.add_item
+        target:
+          entity_id: todo.daily_to_do
+        data:
+          item: "{{ item }}"
+      - event: jarvis_refresh_todo
+    speech:
+      text: "Added {{ item }} to your daily to-do list."
+
+  JarvisSolveAlarm:
+    action:
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: input_boolean.jarvis_alarm_ringing
+                state: "on"
+              - condition: template
+                value_template: "{{ (answer | int(-1)) == (states('input_number.jarvis_alarm_answer') | int(-2)) }}"
+            sequence:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.jarvis_alarm_ringing
+    speech:
+      text: >-
+        {% if is_state('input_boolean.jarvis_alarm_ringing', 'off') %}
+          No puzzle alarm is ringing right now.
+        {% elif (answer | int(-1)) == (states('input_number.jarvis_alarm_answer') | int(-2)) %}
+          Correct! Alarm dismissed. Good morning Poojith!
+        {% else %}
+          Not quite. Try again: what is {{ states('input_text.jarvis_alarm_question') }}?
+        {% endif %}
+
+  JarvisGetSteps:
+    speech:
+      text: >-
+        {% set s = states('input_number.jarvis_steps') | int(0) %}
+        {% set g = states('input_number.jarvis_steps_goal') | int(12000) %}
+        {% set rem = [0, g - s] | max %}
+        {% if rem == 0 %}
+          You have {{ s }} steps today and hit your {{ g }} step goal!
+        {% else %}
+          You have {{ s }} steps today, with {{ rem }} to go toward your {{ g }} step goal.
+        {% endif %}
+
+  JarvisGetSleep:
+    speech:
+      text: >-
+        {% set total = state_attr('sensor.jarvis_sleep_summary', 'total_hm') | default('0m') %}
+        {% set deep = state_attr('sensor.jarvis_sleep_summary', 'deep_hm') | default('0m') %}
+        {% set rem = state_attr('sensor.jarvis_sleep_summary', 'rem_hm') | default('0m') %}
+        {% set score = state_attr('sensor.jarvis_sleep_summary', 'score') | int(0) %}
+        {% set rhr = state_attr('sensor.jarvis_sleep_summary', 'rhr') | int(0) %}
+        {% set hrv = state_attr('sensor.jarvis_sleep_summary', 'hrv') | int(0) %}
+        {% if total == '0m' %}
+          No sleep data is synced from your Fitbit yet.
+        {% else %}
+          You slept {{ total }}, with {{ deep }} of deep sleep and {{ rem }} of REM. Estimated sleep score is {{ score }} out of 100, resting heart rate {{ rhr }} beats per minute, and HRV {{ hrv }} milliseconds.
+        {% endif %}
+
+  JarvisGetActiveMinutes:
+    speech:
+      text: >-
+        {% set azm = states('sensor.jarvis_active_zone_minutes') | int(0) %}
+        {% set s = states('input_number.jarvis_steps') | int(0) %}
+        {% set g = states('input_number.jarvis_steps_goal') | int(12000) %}
+        {% set q = [
+          is_state('input_boolean.jarvis_quest_pushups', 'on'),
+          is_state('input_boolean.jarvis_quest_squats', 'on'),
+          is_state('input_boolean.jarvis_quest_situps', 'on'),
+          is_state('input_boolean.jarvis_quest_run', 'on')
+        ] | select('eq', true) | list | length %}
+        You have {{ azm }} active zone minutes, {{ s }} of {{ g }} steps, and {{ q }} of 4 daily quests completed today.
+
+  JarvisGetFitbitBattery:
+    speech:
+      text: >-
+        {% set bat = states('sensor.bedroom_fitbit_air_battery') %}
+        Your Fitbit Air battery is at {{ bat }} percent.

@@ -1,0 +1,1368 @@
+# Fast local intents for all connected devices and daily routines.
+# Sentences: custom_sentences/en/devices.yaml
+# Entity ids vs names: "Bedroom light 1" = light.bedroom_bedroom_light_2; "Bedroom light 2" = light.bedroom_bedroom_light_1.
+# The Echo Show screen light (light.bedroom_jarvis_screen) is never touched here.
+
+shell_command:
+  # Wake-on-LAN magic packet for the TCL TV (MAC stored by androidtv_remote).
+  jarvis_wake_tcl_tv: >-
+    python3 -c "import socket; m=bytes.fromhex('AABBCCDDEEFF'); p=b'\xff'*6+m*16; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1); [s.sendto(p, ('255.255.255.255', port)) for port in (9, 7)]; s.close()"
+
+intent_script:
+  JarvisBedroomBulb1On:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+    speech:
+      text: "Bedroom light 1 on."
+  JarvisBedroomBulb2On:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_1
+    speech:
+      text: "Bedroom light 2 on."
+  JarvisBedroomBulbsOn:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+    speech:
+      text: "Bedroom lights on."
+  JarvisFloorLamp1On:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_1
+    speech:
+      text: "Floor lamp 1 on."
+  JarvisFloorLamp2On:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_2
+    speech:
+      text: "Floor lamp 2 on."
+  JarvisFloorLampsOn:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+    speech:
+      text: "Floor lamps on."
+  JarvisTvLightOn:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_tv_light
+    speech:
+      text: "TV light on."
+  JarvisAllLightsOn:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+    speech:
+      text: "Lights on."
+  JarvisBedroomBulb1Off:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+    speech:
+      text: "Bedroom light 1 off."
+  JarvisBedroomBulb2Off:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_1
+    speech:
+      text: "Bedroom light 2 off."
+  JarvisBedroomBulbsOff:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+    speech:
+      text: "Bedroom lights off."
+  JarvisFloorLamp1Off:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_1
+    speech:
+      text: "Floor lamp 1 off."
+  JarvisFloorLamp2Off:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_2
+    speech:
+      text: "Floor lamp 2 off."
+  JarvisFloorLampsOff:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+    speech:
+      text: "Floor lamps off."
+  JarvisTvLightOff:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_tv_light
+    speech:
+      text: "TV light off."
+  JarvisAllLightsOff:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+    speech:
+      text: "Lights off."
+  JarvisBedroomDim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisBedroomBrighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisFloorDim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisFloorBrighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisTvLightDim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_tv_light
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisTvLightBrighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_tv_light
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisAllDim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisAllBrighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisTvOn:
+    action:
+      - action: shell_command.jarvis_wake_tcl_tv
+        continue_on_error: true
+      - action: media_player.turn_on
+        continue_on_error: true
+        target:
+          entity_id: media_player.bedroom_my_room_tv
+    speech:
+      text: "TV on."
+  JarvisTvOff:
+    action:
+      - action: media_player.turn_off
+        continue_on_error: true
+        target:
+          entity_id: media_player.bedroom_my_room_tv
+    speech:
+      text: "TV off."
+  JarvisAppleTvOn:
+    action:
+      - action: media_player.turn_on
+        continue_on_error: true
+        target:
+          entity_id: media_player.bedroom_bedroom
+    speech:
+      text: "Apple TV on."
+  JarvisAppleTvOff:
+    action:
+      - action: media_player.turn_off
+        continue_on_error: true
+        target:
+          entity_id: media_player.bedroom_bedroom
+    speech:
+      text: "Apple TV off."
+  JarvisMediaPause:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.media_pause
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Paused."
+  JarvisMediaPlay:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.media_play
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Playing."
+  JarvisMediaStop:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.media_stop
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Stopped."
+  JarvisMediaMute:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ mp | trim != 'media_player.bedroom_bedroom' }}"
+            sequence:
+              - action: media_player.volume_mute
+                continue_on_error: true
+                target:
+                  entity_id: "{{ mp | trim }}"
+                data:
+                  is_volume_muted: true
+        default:
+          - action: media_player.volume_down
+            continue_on_error: true
+            target:
+              entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Muted."
+  JarvisMediaUnmute:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ mp | trim != 'media_player.bedroom_bedroom' }}"
+            sequence:
+              - action: media_player.volume_mute
+                continue_on_error: true
+                target:
+                  entity_id: "{{ mp | trim }}"
+                data:
+                  is_volume_muted: false
+        default:
+          - action: media_player.volume_up
+            continue_on_error: true
+            target:
+              entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Unmuted."
+  JarvisMediaVolUp:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.volume_up
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Volume up."
+  JarvisMediaVolDown:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.volume_down
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Volume down."
+  JarvisMediaNext:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.media_next_track
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Next."
+  JarvisMediaPrev:
+    action:
+      - variables:
+          mp: >-
+            {% set said = trigger.sentence | default('') | lower %}
+            {% set atv = states('media_player.bedroom_bedroom') %}
+            {% set tv = states('media_player.bedroom_my_room_tv') %}
+            {% if 'apple' in said %} media_player.bedroom_bedroom
+            {% elif 'tcl' in said %} media_player.bedroom_my_room_tv
+            {% elif atv in ['playing', 'paused'] %} media_player.bedroom_bedroom
+            {% elif tv in ['playing', 'paused', 'on'] %} media_player.bedroom_my_room_tv
+            {% elif tv != 'unavailable' %} media_player.bedroom_my_room_tv
+            {% else %} media_player.bedroom_bedroom
+            {% endif %}
+      - action: media_player.media_previous_track
+        continue_on_error: true
+        target:
+          entity_id: "{{ mp | trim }}"
+    speech:
+      text: "Previous."
+  JarvisGoodnight:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+      - action: media_player.turn_off
+        continue_on_error: true
+        target:
+          entity_id: media_player.bedroom_bedroom
+    speech:
+      text: "Goodnight."
+  JarvisMovieMode:
+    action:
+      - action: light.turn_off
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+      - action: light.turn_on
+        target:
+          entity_id: light.bedroom_tv_light
+        data:
+          brightness_pct: 40
+    speech:
+      text: "Movie mode."
+  JarvisGoodMorning:
+    action:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+    speech:
+      text: "Good morning."
+  JarvisWeather:
+    speech:
+      text: >-
+        {% set t = states('sensor.san_jose_temperature') %}
+        {% set c = states('sensor.san_jose_weather_condition') %}
+        {% if is_number(t) %}{{ c if c not in ['unknown', 'unavailable'] else 'Now' }}, {{ t }} degrees.{% else %}Weather unavailable.{% endif %}
+  JarvisBedroom1Brightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Bedroom light 1 off.{% else %}Bedroom light 1 at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisBedroom2Brightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_1
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_1
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Bedroom light 2 off.{% else %}Bedroom light 2 at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisBedroomBrightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+                    - light.bedroom_bedroom_light_1
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+                    - light.bedroom_bedroom_light_1
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Bedroom lights off.{% else %}Bedroom lights at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisFloor1Brightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_1
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_1
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Floor lamp 1 off.{% else %}Floor lamp 1 at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisFloor2Brightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_2
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_2
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Floor lamp 2 off.{% else %}Floor lamp 2 at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisFloorBrightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_1
+                    - light.bedroom_floor_lamp_2
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_floor_lamp_1
+                    - light.bedroom_floor_lamp_2
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Floor lamps off.{% else %}Floor lamps at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisTvLightBrightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_tv_light
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_tv_light
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}TV light off.{% else %}TV light at {{ pct | int(50) }} percent.{% endif %}"
+  JarvisAllBrightness:
+    action:
+      - choose:
+          - conditions: "{{ (pct | int(50)) == 0 }}"
+            sequence:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+                    - light.bedroom_bedroom_light_1
+                    - light.bedroom_floor_lamp_1
+                    - light.bedroom_floor_lamp_2
+                    - light.bedroom_tv_light
+          - conditions: "{{ (pct | int(50)) > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.bedroom_bedroom_light_2
+                    - light.bedroom_bedroom_light_1
+                    - light.bedroom_floor_lamp_1
+                    - light.bedroom_floor_lamp_2
+                    - light.bedroom_tv_light
+                data:
+                  brightness_pct: "{{ pct | int(50) }}"
+    speech:
+      text: "{% if (pct | int(50)) == 0 %}Lights off.{% else %}Lights at {{ pct | int(50) }} percent.{% endif %}"
+
+  # Relative steps for individual lights (20 percent, dimming stops at 10 percent and never turns a light off)
+  JarvisB1Dim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisB1Brighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisB2Dim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisB2Brighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisF1Dim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisF1Brighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+  JarvisF2Dim:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - condition: template
+              value_template: "{{ is_state(repeat.item, 'on') }}"
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}
+                  {{ [10, cur - 20] | max }}
+    speech:
+      text: "Dimmed."
+  JarvisF2Brighten:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: >-
+                  {% if is_state(repeat.item, 'on') %}{% set cur = ((state_attr(repeat.item, 'brightness') | int(255)) * 100 / 255) | round | int %}{{ [100, cur + 20] | min }}{% else %}40{% endif %}
+    speech:
+      text: "Brightened."
+
+  # Colors and white warmth. Each light is checked against its supported_color_modes.
+  JarvisColorB1:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Bedroom light 1 {{ light_color | replace('_', ' ') }}."
+  JarvisColorB2:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Bedroom light 2 {{ light_color | replace('_', ' ') }}."
+  JarvisColorBB:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Bedroom lights {{ light_color | replace('_', ' ') }}."
+  JarvisColorF1:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Floor lamp 1 {{ light_color | replace('_', ' ') }}."
+  JarvisColorF2:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Floor lamp 2 {{ light_color | replace('_', ' ') }}."
+  JarvisColorFF:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "Floor lamps {{ light_color | replace('_', ' ') }}."
+  JarvisColorTV:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_tv_light
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "TV light {{ light_color | replace('_', ' ') }}."
+  JarvisColorALL:
+    action:
+      - repeat:
+          for_each:
+            - light.bedroom_bedroom_light_2
+            - light.bedroom_bedroom_light_1
+            - light.bedroom_floor_lamp_1
+            - light.bedroom_floor_lamp_2
+            - light.bedroom_tv_light
+          sequence:
+            - variables:
+                modes: "{{ state_attr(repeat.item, 'supported_color_modes') | default([], true) }}"
+                rgb_map:
+                  red: [255, 0, 0]
+                  blue: [0, 0, 255]
+                  green: [0, 255, 0]
+                  yellow: [255, 255, 0]
+                  orange: [255, 140, 0]
+                  purple: [128, 0, 255]
+                  violet: [148, 0, 211]
+                  pink: [255, 20, 147]
+                  magenta: [255, 0, 255]
+                  cyan: [0, 255, 255]
+                  teal: [0, 128, 128]
+                k_map:
+                  warm_white: 2700
+                  soft_white: 3000
+                  cool_white: 4000
+                  daylight: 5000
+            - choose:
+                - conditions: "{{ light_color in k_map or light_color == 'white' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: "{{ 4000 if light_color == 'white' else k_map[light_color] }}"
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: [255, 255, 255]
+                - conditions: "{{ light_color in rgb_map }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ ('rgb' in modes) or ('rgbw' in modes) or ('rgbww' in modes) or ('hs' in modes) or ('xy' in modes) }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                rgb_color: "{{ rgb_map[light_color] }}"
+                        - conditions: "{{ 'color_temp' in modes }}"
+                          sequence:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ repeat.item }}"
+                              data:
+                                color_temp_kelvin: 4000
+    speech:
+      text: "All lights {{ light_color | replace('_', ' ') }}."
