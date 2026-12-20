@@ -52,6 +52,7 @@ intents:
   JarvisBedroomBulb2On:
     data:
       - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] bedroom light too [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> on [the] light [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (2|two) (on) [please|now|for me]"
@@ -62,7 +63,6 @@ intents:
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the] light on [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) (on) [please|now|for me]"
-          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the|my] bedroom light too [please|now|for me]"
   JarvisFloorLamp1On:
     data:
       - sentences:
@@ -112,6 +112,7 @@ intents:
   JarvisBedroomBulb2Off:
     data:
       - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] bedroom light too [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the] light [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] (bedroom|bed room) (light|lamp) (2|two) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (bedroom|bed room) (light|lamp) (2|two) (off|out) [please|now|for me]"
@@ -122,7 +123,6 @@ intents:
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the] light (off|out) [the|my] (bedroom|bed room) (lamp|lamps) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (both [of] [the|my] bedroom lights|(bedroom|bed room) (lights|lamps) (1|one) and [(bedroom|bed room) (light|lamp)] (2|two)|(bedroom|bed room) (light|lamp) (1|one|once) and [the] [bedroom light] (2|two)|[the|my] bedroom lights|[the|my] bedroom light) (off|out) [please|now|for me]"
-          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off|out) [the|my] bedroom light too [please|now|for me]"
   JarvisFloorLamp1Off:
     data:
       - sentences:

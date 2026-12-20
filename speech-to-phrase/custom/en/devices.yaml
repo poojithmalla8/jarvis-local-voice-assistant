@@ -1,0 +1,113 @@
+# Fast Speech-to-Phrase grammar for numbered lights, devices, routines, and Away Mode.
+# Uses spoken words (one/two) so Speech-to-Phrase recognizes individual devices
+# instead of snapping them to the generic "Bedroom lights" area phrase.
+language: "en"
+intents:
+  JarvisBedroomBulb1On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] bedroom light one [please]"
+          - "[hey] [jarvis] [can you] switch on [the] bedroom light one [please]"
+  JarvisBedroomBulb1Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] bedroom light one [please]"
+          - "[hey] [jarvis] [can you] switch off [the] bedroom light one [please]"
+  JarvisBedroomBulb2On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] bedroom light two [please]"
+          - "[hey] [jarvis] [can you] switch on [the] bedroom light two [please]"
+  JarvisBedroomBulb2Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] bedroom light two [please]"
+          - "[hey] [jarvis] [can you] switch off [the] bedroom light two [please]"
+  JarvisBedroomBulbsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on both bedroom lights [please]"
+          - "[hey] [jarvis] [can you] turn on bedroom light one and two [please]"
+  JarvisBedroomBulbsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off both bedroom lights [please]"
+          - "[hey] [jarvis] [can you] turn off bedroom light one and two [please]"
+  JarvisFloorLamp1On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] floor lamp one [please]"
+  JarvisFloorLamp1Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] floor lamp one [please]"
+  JarvisFloorLamp2On:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] floor lamp two [please]"
+  JarvisFloorLamp2Off:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] floor lamp two [please]"
+  JarvisFloorLampsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [both] [the] floor lamps [please]"
+  JarvisFloorLampsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [both] [the] floor lamps [please]"
+  JarvisTvLightOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] tv light [please]"
+  JarvisTvLightOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] tv light [please]"
+  JarvisAllLightsOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on all [the] lights [please]"
+  JarvisAllLightsOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off all [the] lights [please]"
+  JarvisAppleTvOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn on [the] apple tv [please]"
+  JarvisAppleTvOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [can you] turn off [the] apple tv [please]"
+  JarvisGoodnight:
+    data:
+      - sentences:
+          - "[hey] [jarvis] goodnight"
+          - "[hey] [jarvis] good night"
+  JarvisMovieMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] movie mode"
+  JarvisGoodMorning:
+    data:
+      - sentences:
+          - "[hey] [jarvis] good morning"
+  JarvisAwayModeOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] activate away mode"
+          - "[hey] [jarvis] turn on away mode"
+          - "[hey] [jarvis] arm bedroom guard"
+  JarvisAwayModeOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] deactivate away mode"
+          - "[hey] [jarvis] turn off away mode"
+          - "[hey] [jarvis] disarm bedroom guard"
+  JarvisWeather:
+    data:
+      - sentences:
+          - "[hey] [jarvis] what is the weather [today]"
+          - "[hey] [jarvis] what's the weather [today]"
