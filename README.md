@@ -60,6 +60,7 @@ Full list: **[docs/VOICE_COMMANDS.md](docs/VOICE_COMMANDS.md)**
 - **Govee** floor lamps: *Floor lamp 1*, *Floor lamp 2*
 - **Govee H6099** *TV light* connected through **Matter**
 - **TCL** TV (Android TV Remote) and **Apple TV 4K**
+- **OmniBreeze** tower fan (Wonderfree, DC2313R) through the local *OmniBreeze Wonderfree* custom integration - see [voice commands](docs/VOICE_COMMANDS.md#fan-omnibreeze-tower-fan)
 - **Fitbit Air** band (steps, sleep, workouts through Google Health)
 
 ## Quick-start checklist

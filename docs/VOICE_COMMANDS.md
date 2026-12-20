@@ -20,6 +20,7 @@ Only questions that match nothing go to the local AI model.
 | "all lights" / "every light" / "everything" | All five lights | - |
 | "TV" / "TCL TV" / "television" | TCL TV | Android TV |
 | "Apple TV" | Apple TV 4K | Apple TV |
+| "fan" / "my fan" / "bedroom fan" / "tower fan" | OmniBreeze tower fan | OmniBreeze (Wonderfree, local) |
 
 > The Echo Show's own screen light is never changed by these commands.
 
@@ -162,3 +163,24 @@ short video clip are saved to Nextcloud `Bedroom-Alerts/`. Details: [../away-gua
 
 Anything else ("Jarvis, tell me a joke", "why is the sky blue?") is answered by
 the local AI model. These answers take longer than commands.
+
+## Fan (OmniBreeze tower fan)
+
+The Costco **OmniBreeze** bedroom tower fan (Wonderfree app, model DC2313R) is connected
+locally through the **OmniBreeze Wonderfree** custom integration. It has 5 speeds.
+
+| Command | Result |
+|---|---|
+| "Jarvis, turn on my fan" / "turn on the fan" / "fan on" / "start the fan" | Fan on |
+| "Jarvis, turn off my fan" / "turn off the fan" / "fan off" / "stop the fan" | Fan off |
+| "Jarvis, set my fan to speed 3" / "set fan speed to five" / "fan speed 2" | Exact speed 1-5 (digits or words) |
+| "Jarvis, put the fan on low / medium / high" (also max, full) | Speed 1 / 3 / 5 |
+| "Jarvis, increase fan speed" / "turn my fan up" / "fan faster" | One speed up (stops at 5) |
+| "Jarvis, reduce fan speed" / "decrease my fan speed" / "turn the fan down" / "fan slower" | One speed down (stops at 1, never turns the fan off) |
+| "Jarvis, turn on fan oscillation" / "oscillate the fan" / "make my fan oscillate" | Oscillation on |
+| "Jarvis, turn off fan oscillation" / "stop the fan oscillating" | Oscillation off |
+| "Jarvis, set fan to sleep mode" / "fan natural mode" / "set my fan mode to auto" | Mode normal / natural / sleep / auto |
+| "Jarvis, turn off fan display" / "turn on the fan light" / "turn off the fan screen" | Fan LED display on/off |
+| "Jarvis, mute the fan" / "turn off fan beep" / "unmute the fan" | Fan beep sound off/on |
+| "Jarvis, is my fan on" / "fan status" | Says on/off, speed, mode and oscillation |
+| "Jarvis, what is the bedroom temperature" / "what's the temperature in my room" | Room temperature from the fan's sensor |

@@ -1366,3 +1366,139 @@ intent_script:
                                 color_temp_kelvin: 4000
     speech:
       text: "All lights {{ light_color | replace('_', ' ') }}."
+
+  # ---- OmniBreeze Wonderfree bedroom tower fan ----
+  # fan.bedroom_omnibreeze_tower_fan_8923_fan: 5 speeds, percentage_step 20 (speed N = N*20%).
+  # Speed up/down change by exactly one speed and clamp at 1 (20%) / 5 (100%);
+  # fan.decrease_speed is NOT used because HA turns the fan off when it drops below speed 1.
+  JarvisFanOn:
+    action:
+      - action: fan.turn_on
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+    speech:
+      text: "Fan on."
+  JarvisFanOff:
+    action:
+      - action: fan.turn_off
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+    speech:
+      text: "Fan off."
+  JarvisFanSpeed:
+    variables:
+      fan_pct: "{{ (fan_speed | int(3)) * 20 }}"
+    action:
+      - action: fan.set_percentage
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          percentage: "{{ fan_pct }}"
+    speech:
+      text: "Fan speed {{ fan_speed | int(3) }}."
+  JarvisFanSpeedUp:
+    variables:
+      fan_cur: >-
+        {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
+        {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
+      fan_new: "{{ [5, (fan_cur | int(0)) + 1] | min }}"
+    action:
+      - condition: template
+        value_template: "{{ (fan_new | int) != (fan_cur | int) }}"
+      - action: fan.set_percentage
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          percentage: "{{ (fan_new | int) * 20 }}"
+    speech:
+      text: >-
+        {% if (fan_cur | int) >= 5 %}Fan already at maximum speed 5.
+        {% elif (fan_cur | int) == 0 %}Fan on at speed 1.
+        {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+  JarvisFanSpeedDown:
+    variables:
+      fan_on: "{{ is_state('fan.bedroom_omnibreeze_tower_fan_8923_fan', 'on') }}"
+      fan_cur: >-
+        {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
+        {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
+      fan_new: "{{ [1, (fan_cur | int(0)) - 1] | max }}"
+    action:
+      - condition: template
+        value_template: "{{ fan_on and (fan_cur | int) > 1 }}"
+      - action: fan.set_percentage
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          percentage: "{{ (fan_new | int) * 20 }}"
+    speech:
+      text: >-
+        {% if not fan_on %}The fan is off.
+        {% elif (fan_cur | int) <= 1 %}Fan already at minimum speed 1.
+        {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+  JarvisFanOscOn:
+    action:
+      - action: fan.oscillate
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          oscillating: true
+    speech:
+      text: "Fan oscillation on."
+  JarvisFanOscOff:
+    action:
+      - action: fan.oscillate
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          oscillating: false
+    speech:
+      text: "Fan oscillation off."
+  JarvisFanMode:
+    action:
+      - action: fan.set_preset_mode
+        target:
+          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+        data:
+          preset_mode: "{{ fan_preset }}"
+    speech:
+      text: "Fan {{ fan_preset }} mode."
+  JarvisFanDisplayOn:
+    action:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_omnibreeze_tower_fan_8923_led_display
+    speech:
+      text: "Fan display on."
+  JarvisFanDisplayOff:
+    action:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_omnibreeze_tower_fan_8923_led_display
+    speech:
+      text: "Fan display off."
+  JarvisFanSoundOn:
+    action:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_omnibreeze_tower_fan_8923_sound
+    speech:
+      text: "Fan sound on."
+  JarvisFanSoundOff:
+    action:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_omnibreeze_tower_fan_8923_sound
+    speech:
+      text: "Fan sound off."
+  JarvisFanStatus:
+    speech:
+      text: >-
+        {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
+        {% if is_state(f, 'on') %}The fan is on at speed {{ ((state_attr(f, 'percentage') | int(0)) / 20) | round | int }}, {{ state_attr(f, 'preset_mode') | default('normal', true) }} mode{{ ', oscillating' if state_attr(f, 'oscillating') else '' }}.
+        {% elif is_state(f, 'off') %}The fan is off.
+        {% else %}The fan is unavailable.{% endif %}
+  JarvisFanRoomTemp:
+    speech:
+      text: >-
+        {% set t = states('sensor.bedroom_omnibreeze_tower_fan_8923_room_temperature') %}
+        {% if is_number(t) %}The bedroom is {{ t | round(0) | int }} degrees.{% else %}Room temperature unavailable.{% endif %}

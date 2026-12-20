@@ -42,6 +42,35 @@ lists:
       - in: "(daylight|day light|daylight white)"
         out: "daylight"
 
+  fan_speed:
+    values:
+      - in: "(1|one)"
+        out: "1"
+      - in: "(2|two)"
+        out: "2"
+      - in: "(3|three)"
+        out: "3"
+      - in: "(4|four)"
+        out: "4"
+      - in: "(5|five)"
+        out: "5"
+      - in: "(low|lowest|minimum|min)"
+        out: "1"
+      - in: "(medium|middle)"
+        out: "3"
+      - in: "(high|highest|max|maximum|full)"
+        out: "5"
+  fan_preset:
+    values:
+      - in: "normal"
+        out: "normal"
+      - in: "natural"
+        out: "natural"
+      - in: "sleep"
+        out: "sleep"
+      - in: "(auto|automatic)"
+        out: "auto"
+
 intents:
   JarvisBedroomBulb1On:
     data:
@@ -513,3 +542,121 @@ intents:
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] turn [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) up [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [the|my] (floor|floor standing) lamp (2|two) up [a bit|a little] [please|now|for me]"
           - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise) [the] brightness [of] [the|my] (floor|floor standing) lamp (2|two) [please|now|for me]"
+
+  # ---- OmniBreeze Wonderfree bedroom tower fan (local, fast) ----
+  JarvisFanOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(for) me] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (start|power on|power up|enable|activate) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] fan on [please|now|for me]"
+  JarvisFanOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (off) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (off) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (stop|power off|shut off|shut down|disable|deactivate|kill) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] fan off [please|now|for me]"
+  JarvisFanSpeed:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [<set>] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] (to|at|on) [speed] {fan_speed} [(speed|level)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <set> [the] (speed|level) [of|on|for] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (to|at) {fan_speed} [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <set> [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] {fan_speed} [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] fan [(speed|level)] {fan_speed} [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] speed {fan_speed} [on|for] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (put|set|switch) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (on|to) {fan_speed} [(speed|level)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [speed] {fan_speed} [please|now|for me]"
+  JarvisFanSpeedUp:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise|bump up|step up) [the] [(speed|level)] [of|on] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (speed|level) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (increase|raise|speed up) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] [by one|a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|crank) (up) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn|crank) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] (up) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] (up|faster|higher) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (make|have) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (faster|go faster|speed up) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (speed up|faster) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] fan speed up [please|now|for me]"
+  JarvisFanSpeedDown:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (reduce|decrease|lower|drop|slow down) [the] [(speed|level)] [of|on] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (speed|level) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (reduce|decrease|lower|drop|slow down) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] [by one|a bit|a little] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn) (down) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (turn) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] (down) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(speed|level)] (down|slower|lower) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (make|have) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (slower|go slower|slow down) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (slow down|slower) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] fan speed down [please|now|for me]"
+  JarvisFanOscOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [on|of] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (start|enable|activate) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (oscillate|swing|rotate) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (make|have|let) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillate|swing|rotate) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) (on) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillate|swing) [please|now|for me]"
+  JarvisFanOscOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [on|of] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (stop|disable|deactivate) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (stop|disable) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [from] (oscillating|swinging|rotating) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (stop) (oscillating|swinging) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (oscillation|oscilation|oscillations|swing|swinging|rotate|rotation) (off) [please|now|for me]"
+  JarvisFanMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <set> [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [to|on|in] [the] {fan_preset} [mode|preset] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <set> [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (mode|preset) (to) [the] {fan_preset} [mode] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <set> [the] (mode|preset) [of] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (to) {fan_preset} [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [put|switch] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [in|into|to] {fan_preset} mode [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the|my] [bedroom] fan {fan_preset} mode [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] {fan_preset} mode [on|for] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (put|switch) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) in {fan_preset} [mode] [please|now|for me]"
+  JarvisFanDisplayOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) [on|of] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) (on) [please|now|for me]"
+  JarvisFanDisplayOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) [on|of] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (display|screen|led|led display|light|lights) (off) [please|now|for me]"
+  JarvisFanSoundOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (unmute) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(sound|sounds|beep|beeps|beeping)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (on) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (sound|sounds|beep|beeps|beeping) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (sound|sounds|beep|beeps|beeping) (on) [please|now|for me]"
+  JarvisFanSoundOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (mute|silence) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [(sound|sounds|beep|beeps|beeping)] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <turn> (off) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (sound|sounds|beep|beeps|beeping) [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (sound|sounds|beep|beeps|beeping) (off) [please|now|for me]"
+  JarvisFanStatus:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (is|are) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (on|off|running) [right now|currently] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (what is|what's) [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) (status|doing|speed) [right now] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (is) [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) oscillating [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] fan status [please|now|for me]"
+  JarvisFanRoomTemp:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (<what_is>|how is|how's) [the] (room|bedroom|bed room) <temp> [right now|in here] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (<what_is>|how is|how's) [the] <temp> (in|of) (here|(room|bedroom|bed room)|my (room|bedroom|bed room)|the (room|bedroom|bed room)) [right now] [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] <what_is> [the] [(the|my)] [bedroom|bed room|tower|omnibreeze|omni breeze|costco] (fan|fans) [room] <temp> [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] (room|bedroom|bed room) <temp> [please|now|for me]"
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] [please] how (warm|cold|hot) is it (in here|in [the|my] (room|bedroom|bed room)) [please|now|for me]"
