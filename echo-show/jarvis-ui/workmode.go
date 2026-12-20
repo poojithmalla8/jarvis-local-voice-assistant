@@ -1,0 +1,395 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+)
+
+type uiMode string
+
+const (
+	modeScreensaver uiMode = "screensaver"
+	modeDashboard   uiMode = "dashboard"
+	modeWork        uiMode = "work"
+)
+
+// VisionState mirrors GET http://192.168.1.195:8786/state from jarvis-workmode-vision.service.
+type VisionState struct {
+	GazeX             float64 `json:"gaze_x"`
+	GazeY             float64 `json:"gaze_y"`
+	FocusState        string  `json:"focus_state"`
+	PersonPresent     bool    `json:"person_present"`
+	BlinkSeq          int     `json:"blink_seq"`
+	CameraOK          bool    `json:"camera_ok"`
+	CameraActive      bool    `json:"camera_active"`
+	ScreenOn          bool    `json:"screen_on"`
+	FPS               float64 `json:"fps"`
+	Mode              string  `json:"mode"`
+	RemainingS        int     `json:"remaining_s"`
+	TotalS            int     `json:"total_s"`
+	BreakRemainingS   int     `json:"break_remaining_s"`
+	ForfeitsToday     int     `json:"forfeits_today"`
+	CompletedToday    int     `json:"completed_today"`
+	FocusSecondsToday int     `json:"focus_seconds_today"`
+	TodayDate         string  `json:"today_date"`
+	LastEvent         string  `json:"last_event"`
+}
+
+func visionBaseURL() string {
+	if u := strings.TrimSpace(os.Getenv("JARVIS_VISION_URL")); u != "" {
+		return strings.TrimRight(u, "/")
+	}
+	return "http://192.168.1.195:8786"
+}
+
+func fetchVisionState(ctx context.Context, hc *http.Client, base string) (VisionState, error) {
+	var vs VisionState
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/state", nil)
+	if err != nil {
+		return vs, err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return vs, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return vs, fmt.Errorf("vision state HTTP %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<10)).Decode(&vs); err != nil {
+		return vs, err
+	}
+	return vs, nil
+}
+
+func fetchVisionPreview(ctx context.Context, hc *http.Client, base string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/preview.jpg", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("vision preview HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 200<<10))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < 200 {
+		return nil, fmt.Errorf("preview too small (%d bytes)", len(b))
+	}
+	return b, nil
+}
+
+func postVisionAction(ctx context.Context, hc *http.Client, base, path string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, strings.NewReader("{}"))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("vision %s HTTP %d", path, resp.StatusCode)
+	}
+	return nil
+}
+
+func formatMMSS(sec int) string {
+	if sec < 0 {
+		sec = 0
+	}
+	return fmt.Sprintf("%02d:%02d", sec/60, sec%60)
+}
+
+func (st *state) effectiveMode(now time.Time) uiMode {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.effectiveModeLocked(now)
+}
+
+func (st *state) effectiveModeLocked(now time.Time) uiMode {
+	if st.workActive || st.vision.Mode == "work" || st.vision.Mode == "break" || st.vision.Mode == "forfeit_feedback" {
+		return modeWork
+	}
+	if st.alarmRinging {
+		return modeDashboard
+	}
+	if st.preferredMode == modeDashboard {
+		if !st.lastDashboardTouch.IsZero() && now.Sub(st.lastDashboardTouch) > 45*time.Second {
+			st.preferredMode = modeScreensaver
+			return modeScreensaver
+		}
+		return modeDashboard
+	}
+	return modeScreensaver
+}
+
+func (st *state) shouldAnimate() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	// STRICT SLEEP/BEDTIME RULE: never render or poll webcam when Echo Show screen is off!
+	return st.screenOn
+}
+
+func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	gx, gy := st.vision.GazeX, st.vision.GazeY
+	if !st.vision.PersonPresent {
+		t := float64(now.UnixMilli()) / 1000.0
+		gx = 0.28 * math.Sin(t*0.42)
+		gy = 0.10 * math.Cos(t*0.31)
+	}
+
+	blink := 0.0
+	if !st.blinkUntil.IsZero() && now.Before(st.blinkUntil) {
+		rem := st.blinkUntil.Sub(now).Seconds()
+		p := 1.0 - math.Abs(rem-0.11)/0.11
+		blink = clampf(p, 0, 1)
+	}
+
+	mood := MoodIdle
+	if m == modeWork {
+		switch st.vision.Mode {
+		case "break":
+			mood = MoodHappy
+		case "forfeit_feedback":
+			mood = MoodSad
+		default:
+			switch st.vision.FocusState {
+			case "FOCUSED":
+				mood = MoodFocused
+			case "LOOKING_AWAY", "MOVEMENT":
+				mood = MoodDistracted
+			default:
+				mood = MoodAway
+			}
+		}
+	} else {
+		if !st.vision.PersonPresent {
+			mood = MoodAway
+		} else {
+			mood = MoodIdle
+		}
+	}
+
+	if m == modeWork {
+		return EyeOpts{
+			Width:      360,
+			Height:     240,
+			GazeX:      gx,
+			GazeY:      gy,
+			Blink:      blink,
+			Mood:       mood,
+			WorkBanner: true,
+		}
+	}
+	return EyeOpts{
+		Width:  480,
+		Height: 240,
+		GazeX:  gx,
+		GazeY:  gy,
+		Blink:  blink,
+		Mood:   mood,
+	}
+}
+
+func (st *state) buildScreensaverScene(now time.Time) addonapi.Block {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	timeStr := now.Format("3:04 PM")
+	forfeits := max(st.forfeitsToday, st.vision.ForfeitsToday)
+	completed := max(st.completedToday, st.vision.CompletedToday)
+
+	pill := fmt.Sprintf("%d forfeits", forfeits)
+	if forfeits == 1 {
+		pill = "1 forfeit"
+	}
+	if completed > 0 {
+		pill = fmt.Sprintf("%d done • %s", completed, pill)
+	}
+
+	slots := []addonapi.Slot{
+		addonapi.CanvasSlot("ss_clock", 0.025, 0.025, 0.240, 0.095, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "body",
+			Bold:  true,
+			Align: "start",
+			Text:  timeStr,
+		}, "#94a3b8"),
+		addonapi.CanvasSlot("ss_stats", 0.650, 0.025, 0.325, 0.095, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "small",
+			Align: "end",
+			Text:  pill,
+		}, "#64748b"),
+		addonapi.CanvasSlot("btn_dashboard", 0.025, 0.865, 0.220, 0.110, addonapi.Block{
+			Type:  addonapi.BlockChip,
+			ID:    "btn_dashboard",
+			Label: "Dashboard",
+			Icon:  "mdi:view-dashboard",
+		}),
+		addonapi.CanvasSlot("btn_work_start", 0.755, 0.865, 0.220, 0.110, addonapi.Block{
+			Type:  addonapi.BlockChip,
+			ID:    "btn_work_start",
+			Label: "Work Mode",
+			Icon:  "mdi:timer-outline",
+		}),
+	}
+	return addonapi.Canvas("robot_bg", "saira", slots...)
+}
+
+func (st *state) buildWorkModeScene(now time.Time) addonapi.Block {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	timeStr := now.Format("3:04 PM")
+	forfeits := max(st.forfeitsToday, st.vision.ForfeitsToday)
+	completed := max(st.completedToday, st.vision.CompletedToday)
+	wmMode := st.vision.Mode
+	if wmMode == "" || wmMode == "idle" {
+		if st.workActive {
+			wmMode = "work"
+		}
+	}
+
+	focusLabel := "FOCUSED"
+	focusColor := "#34d399"
+	switch wmMode {
+	case "break":
+		focusLabel = "SESSION COMPLETE!"
+		focusColor = "#34d399"
+	case "forfeit_feedback":
+		focusLabel = "FORFEITED EARLY"
+		focusColor = "#fb7185"
+	default:
+		switch st.vision.FocusState {
+		case "FOCUSED":
+			focusLabel = "FOCUSED"
+			focusColor = "#34d399"
+		case "LOOKING_AWAY":
+			focusLabel = "LOOKING AWAY"
+			focusColor = "#fbbf24"
+		case "MOVEMENT":
+			focusLabel = "MOVEMENT"
+			focusColor = "#38bdf8"
+		default:
+			focusLabel = "AWAY"
+			focusColor = "#fb7185"
+		}
+	}
+
+	totalS := st.vision.TotalS
+	if totalS <= 0 {
+		totalS = 1500
+	}
+	remS := st.vision.RemainingS
+	if wmMode == "work" && remS == 0 && st.vision.LastEvent == "" {
+		remS = totalS
+	}
+	timerStr := formatMMSS(remS)
+	progress := 1.0 - float64(remS)/float64(totalS)
+	if wmMode == "break" {
+		timerStr = "BREAK " + formatMMSS(st.vision.BreakRemainingS)
+		progress = 1.0 - float64(st.vision.BreakRemainingS)/300.0
+	} else if wmMode == "forfeit_feedback" {
+		timerStr = "EXITED"
+		progress = 0
+	}
+	progress = clampf(progress, 0, 1)
+
+	forfeitWord := "times"
+	if forfeits == 1 {
+		forfeitWord = "time"
+	}
+	footerText := fmt.Sprintf("Forfeited work mode %d %s today  •  %d completed", forfeits, forfeitWord, completed)
+
+	actionBlock := addonapi.Block{
+		Type:  addonapi.BlockButton,
+		ID:    "btn_work_forfeit",
+		Label: "Exit / Forfeit",
+		Icon:  "mdi:stop-circle-outline",
+	}
+	if wmMode == "break" || wmMode == "forfeit_feedback" {
+		actionBlock = addonapi.Block{
+			Type:  addonapi.BlockButton,
+			ID:    "btn_work_start",
+			Label: "Another 25m",
+			Icon:  "mdi:play-circle-outline",
+		}
+	}
+
+	slots := []addonapi.Slot{
+		addonapi.CanvasSlot("wm_title", 0.025, 0.022, 0.360, 0.085, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "body",
+			Bold:  true,
+			Align: "start",
+			Text:  "JARVIS WORK MODE",
+		}, "#38bdf8"),
+		addonapi.CanvasSlot("wm_focus", 0.390, 0.022, 0.340, 0.085, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "body",
+			Bold:  true,
+			Align: "center",
+			Text:  focusLabel,
+		}, focusColor),
+		addonapi.CanvasSlot("wm_clock", 0.760, 0.022, 0.215, 0.085, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "body",
+			Align: "end",
+			Text:  timeStr,
+		}, "#94a3b8"),
+		addonapi.CanvasSlot("wm_eyes", 0.025, 0.145, 0.480, 0.680, addonapi.Block{
+			Type: addonapi.BlockImage,
+			Name: "wm_eyes",
+			Fit:  "contain",
+		}),
+		addonapi.CanvasSlot("wm_preview", 0.545, 0.140, 0.430, 0.360, addonapi.Block{
+			Type: addonapi.BlockImage,
+			Name: "wm_preview",
+			Fit:  "cover",
+		}),
+		addonapi.CanvasSlot("wm_timer", 0.545, 0.535, 0.430, 0.125, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "title",
+			Bold:  true,
+			Align: "center",
+			Text:  timerStr,
+		}, "#f8fafc"),
+		addonapi.CanvasSlot("wm_progress", 0.555, 0.665, 0.410, 0.042, addonapi.Block{
+			Type:  addonapi.BlockProgress,
+			Value: &progress,
+		}),
+		addonapi.CanvasSlot("wm_action", 0.575, 0.722, 0.370, 0.105, actionBlock),
+		addonapi.CanvasSlot("wm_footer", 0.025, 0.875, 0.950, 0.095, addonapi.Block{
+			Type:  addonapi.BlockText,
+			Size:  "small",
+			Bold:  true,
+			Align: "center",
+			Text:  footerText,
+		}, "#cbd5e1"),
+	}
+
+	return addonapi.Canvas("wm_bg", "saira", slots...)
+}

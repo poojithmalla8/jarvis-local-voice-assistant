@@ -1,0 +1,27 @@
+language: "en"
+intents:
+  JarvisStartWorkMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] (activate|start|enter|begin|enable|turn on|launch) [the] work mode [now|please]"
+          - "[hey] [jarvis] work mode on [please]"
+          - "[hey] [jarvis] [please] start (a|another) work session [now|please]"
+          - "[hey] [jarvis] [please] start [a] pomodoro [timer|session] [now|please]"
+  JarvisExitWorkMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [please] [(can|could|will|would) you] (exit|stop|quit|cancel|end|forfeit|leave|turn off|disable) [the] work mode [now|please]"
+          - "[hey] [jarvis] work mode off [please]"
+          - "[hey] [jarvis] [please] (forfeit|quit|cancel|stop) [this|my] work session [now|please]"
+  JarvisWorkModeStatus:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [what is|what's] [my] work mode (status|stats|analytics|summary) [today]"
+          - "[hey] [jarvis] how many times (did i|have i) (forfeit|forfeited|quit|exit|exited) work mode [today]"
+          - "[hey] [jarvis] how many work sessions (did i|have i) (complete|completed|finish|finished) [today]"
+          - "[hey] [jarvis] [tell me|check] [my] work mode (forfeits|stats|status) [today]"
+  JarvisTakeBreak:
+    data:
+      - sentences:
+          - "[hey] [jarvis] [i'll|let's] take a break [now|please]"
+          - "[hey] [jarvis] start [a] [5 minute|five minute] break [now|please]"

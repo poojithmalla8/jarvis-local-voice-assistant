@@ -1,0 +1,756 @@
+#!/usr/bin/env python3
+"""
+Jarvis Work Mode & Idle Robot Companion - Local Vision + Pomodoro Service.
+
+100% local, zero cloud APIs:
+  - Reads USB webcam (/dev/video0, NexiGo N60 FHD) via OpenCV V4L2 at low CPU (~7 FPS)
+  - Tracks face position (frontal + profile Haar cascades), blink hints, and motion centroid
+  - Smoothes (gaze_x, gaze_y) in [-1.0, +1.0] for natural robot eye tracking
+  - Generates annotated 280x168 JPEG preview for Jarvis Work Mode on Echo Show 5
+  - Manages 25-minute Pomodoro timer, 5-minute break, and daily forfeit/completion analytics
+    persisted to /mnt/ssd/voice-assistant/workmode/stats.json (auto-resets midnight PT)
+  - Strictly respects Echo Show screen-off (light.bedroom_jarvis_screen == off): releases
+    /dev/video0 when screen is off & Work Mode is idle so webcam LED stays off and CPU ~0%.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import ipaddress
+import json
+import logging
+import math
+import os
+import signal
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import cv2
+import numpy as np
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+LOG = logging.getLogger("jarvis-workmode-vision")
+
+TZ = ZoneInfo(os.environ.get("WORKMODE_TZ", "America/Los_Angeles"))
+BIND_HOST = os.environ.get("WORKMODE_HOST", "0.0.0.0")
+BIND_PORT = int(os.environ.get("WORKMODE_PORT", "8786"))
+CAMERA_DEVICE = os.environ.get("WORKMODE_CAMERA", "/dev/video0")
+CAPTURE_W = int(os.environ.get("WORKMODE_CAPTURE_W", "640"))
+CAPTURE_H = int(os.environ.get("WORKMODE_CAPTURE_H", "360"))
+PROC_W = 480
+PROC_H = 270
+PREVIEW_W = 280
+PREVIEW_H = 168
+TARGET_FPS = float(os.environ.get("WORKMODE_FPS", "7.0"))
+AWAY_TIMEOUT_S = float(os.environ.get("WORKMODE_AWAY_TIMEOUT_S", "4.0"))
+POMODORO_SECONDS = int(os.environ.get("WORKMODE_POMODORO_S", "1500"))
+BREAK_SECONDS = int(os.environ.get("WORKMODE_BREAK_S", "300"))
+FORFEIT_FEEDBACK_SECONDS = int(os.environ.get("WORKMODE_FORFEIT_FEEDBACK_S", "6"))
+
+DATA_DIR = Path(os.environ.get("WORKMODE_DATA_DIR", "/mnt/ssd/voice-assistant/workmode"))
+STATS_FILE = DATA_DIR / "stats.json"
+
+HA_URL = os.environ.get("HA_URL", "http://127.0.0.1:8123").rstrip("/")
+HA_TOKEN_FILE = Path(os.environ.get("HA_TOKEN_FILE", str(Path.home() / "pi-setup/voice-gate-token.txt")))
+HA_SCREEN_ENTITY = os.environ.get("HA_SCREEN_ENTITY", "light.bedroom_jarvis_screen")
+
+ALLOWED_NETS = [
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
+]
+
+
+def client_allowed(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return any(ip in net for net in ALLOWED_NETS)
+    except ValueError:
+        return False
+
+
+def load_ha_token() -> str:
+    env_tok = os.environ.get("HA_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    try:
+        raw = HA_TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if "=" in raw:
+            return raw.split("=", 1)[1].strip()
+        return raw.splitlines()[0].strip()
+    except Exception:
+        return ""
+
+
+class HAClient:
+    """Best-effort local Home Assistant client (never blocks vision loop)."""
+
+    def __init__(self, base_url: str, token: str):
+        self.base_url = base_url
+        self.token = token
+
+    def _req(self, method: str, path: str, payload: dict[str, Any] | None = None, timeout: float = 3.0) -> tuple[int, Any]:
+        if not self.token:
+            return 0, None
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        headers = {"Authorization": f"Bearer {self.token}"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                try:
+                    return resp.status, json.loads(body) if body else None
+                except json.JSONDecodeError:
+                    return resp.status, body
+        except urllib.error.HTTPError as e:
+            return e.code, None
+        except Exception:
+            return 0, None
+
+    def get_screen_on(self) -> bool | None:
+        code, body = self._req("GET", f"/api/states/{HA_SCREEN_ENTITY}", timeout=2.5)
+        if code == 200 and isinstance(body, dict):
+            return str(body.get("state", "")).lower() == "on"
+        return None
+
+    def call_service(self, domain: str, service: str, data: dict[str, Any]) -> bool:
+        code, _ = self._req("POST", f"/api/services/{domain}/{service}", data, timeout=3.0)
+        return 200 <= code < 300
+
+
+class WorkModeEngine:
+    """Manages Pomodoro timer, break, forfeit counter, midnight PT rollover, and HA sync."""
+
+    def __init__(self, stats_path: Path, ha: HAClient | None = None, tz: ZoneInfo = TZ):
+        self.stats_path = stats_path
+        self.ha = ha
+        self.tz = tz
+        self.lock = threading.Lock()
+
+        self.mode: str = "idle"  # idle | work | break | forfeit_feedback
+        self.total_s: int = POMODORO_SECONDS
+        self.remaining_s: int = 0
+        self.break_remaining_s: int = 0
+        self.feedback_until: float = 0.0
+        self.session_end_mono: float = 0.0
+        self.break_end_mono: float = 0.0
+        self.last_event: str = ""
+        self.silent_test: bool = False
+
+        self.history: dict[str, dict[str, int]] = {}
+        self.today_date: str = self._now_date()
+        self._load_stats()
+        self._ensure_today_locked()
+
+    def _now_date(self, now: dt.datetime | None = None) -> str:
+        t = now or dt.datetime.now(self.tz)
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=self.tz)
+        return t.astimezone(self.tz).strftime("%Y-%m-%d")
+
+    def _load_stats(self) -> None:
+        try:
+            if self.stats_path.exists():
+                raw = json.loads(self.stats_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and isinstance(raw.get("days"), dict):
+                    self.history = raw["days"]
+        except Exception as e:
+            LOG.warning("failed to load stats.json: %s", e)
+
+    def _save_stats_locked(self) -> None:
+        try:
+            self.stats_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.stats_path.with_suffix(".tmp")
+            payload = {
+                "updated_at": dt.datetime.now(self.tz).isoformat(timespec="seconds"),
+                "days": self.history,
+            }
+            tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            tmp.replace(self.stats_path)
+        except Exception as e:
+            LOG.warning("failed to save stats.json: %s", e)
+
+    def _ensure_today_locked(self, now: dt.datetime | None = None) -> bool:
+        d = self._now_date(now)
+        changed = d != self.today_date
+        self.today_date = d
+        if d not in self.history:
+            self.history[d] = {"forfeits": 0, "completed": 0, "focus_seconds": 0}
+            self._save_stats_locked()
+            changed = True
+        return changed
+
+    def _today_entry_locked(self) -> dict[str, int]:
+        self._ensure_today_locked()
+        return self.history[self.today_date]
+
+    def _sync_ha_async(self, active: bool, forfeits: int, completed: int, status: str, trigger_complete: bool = False) -> None:
+        if not self.ha or self.silent_test:
+            return
+
+        def _work() -> None:
+            self.ha.call_service("input_boolean", "turn_on" if active else "turn_off",
+                                 {"entity_id": "input_boolean.jarvis_work_mode_active"})
+            self.ha.call_service("input_number", "set_value",
+                                 {"entity_id": "input_number.jarvis_work_mode_forfeits_today", "value": forfeits})
+            self.ha.call_service("input_number", "set_value",
+                                 {"entity_id": "input_number.jarvis_work_mode_completed_today", "value": completed})
+            self.ha.call_service("input_text", "set_value",
+                                 {"entity_id": "input_text.jarvis_work_mode_status", "value": status})
+            if trigger_complete:
+                self.ha.call_service("script", "turn_on", {"entity_id": "script.jarvis_work_mode_completed"})
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def start(self, duration_s: int = POMODORO_SECONDS, now_mono: float | None = None) -> dict[str, Any]:
+        dur = max(1, min(int(duration_s), 7200))
+        mono = time.monotonic() if now_mono is None else now_mono
+        with self.lock:
+            entry = self._today_entry_locked()
+            self.mode = "work"
+            self.total_s = dur
+            self.remaining_s = dur
+            self.break_remaining_s = 0
+            self.session_end_mono = mono + dur
+            self.last_event = "started"
+            forfeits = entry["forfeits"]
+            completed = entry["completed"]
+            snap = self._snapshot_locked()
+        self._sync_ha_async(True, forfeits, completed, "work")
+        return snap
+
+    def forfeit(self, now_mono: float | None = None) -> dict[str, Any]:
+        mono = time.monotonic() if now_mono is None else now_mono
+        with self.lock:
+            entry = self._today_entry_locked()
+            was_work = self.mode == "work" and self.remaining_s > 0
+            if was_work:
+                elapsed = max(0, self.total_s - self.remaining_s)
+                entry["forfeits"] += 1
+                entry["focus_seconds"] = entry.get("focus_seconds", 0) + elapsed
+                self._save_stats_locked()
+                self.mode = "forfeit_feedback"
+                self.remaining_s = 0
+                self.break_remaining_s = 0
+                self.feedback_until = mono + FORFEIT_FEEDBACK_SECONDS
+                self.last_event = "forfeited"
+            else:
+                self.mode = "idle"
+                self.remaining_s = 0
+                self.break_remaining_s = 0
+                self.last_event = "already_idle"
+            forfeits = entry["forfeits"]
+            completed = entry["completed"]
+            status = "forfeit" if was_work else "idle"
+            snap = self._snapshot_locked()
+            snap["forfeited"] = was_work
+        self._sync_ha_async(False, forfeits, completed, status)
+        return snap
+
+    def start_break(self, duration_s: int = BREAK_SECONDS, now_mono: float | None = None) -> dict[str, Any]:
+        dur = max(1, min(int(duration_s), 1800))
+        mono = time.monotonic() if now_mono is None else now_mono
+        with self.lock:
+            entry = self._today_entry_locked()
+            self.mode = "break"
+            self.remaining_s = 0
+            self.break_remaining_s = dur
+            self.break_end_mono = mono + dur
+            self.last_event = "break"
+            forfeits = entry["forfeits"]
+            completed = entry["completed"]
+            snap = self._snapshot_locked()
+        self._sync_ha_async(False, forfeits, completed, "break")
+        return snap
+
+    def dismiss(self) -> dict[str, Any]:
+        with self.lock:
+            entry = self._today_entry_locked()
+            self.mode = "idle"
+            self.remaining_s = 0
+            self.break_remaining_s = 0
+            self.last_event = "dismissed"
+            forfeits = entry["forfeits"]
+            completed = entry["completed"]
+            snap = self._snapshot_locked()
+        self._sync_ha_async(False, forfeits, completed, "idle")
+        return snap
+
+    def tick(self, now_mono: float | None = None, now_dt: dt.datetime | None = None) -> None:
+        mono = time.monotonic() if now_mono is None else now_mono
+        trigger_sync: tuple[bool, int, int, str, bool] | None = None
+        with self.lock:
+            rolled = self._ensure_today_locked(now_dt)
+            entry = self.history[self.today_date]
+            if rolled:
+                trigger_sync = (self.mode == "work", entry["forfeits"], entry["completed"], self.mode, False)
+
+            if self.mode == "work":
+                rem = int(math.ceil(self.session_end_mono - mono))
+                if rem <= 0:
+                    self.remaining_s = 0
+                    entry["completed"] += 1
+                    entry["focus_seconds"] = entry.get("focus_seconds", 0) + self.total_s
+                    self._save_stats_locked()
+                    self.mode = "break"
+                    self.break_remaining_s = BREAK_SECONDS
+                    self.break_end_mono = mono + BREAK_SECONDS
+                    self.last_event = "completed"
+                    trigger_sync = (False, entry["forfeits"], entry["completed"], "break", True)
+                else:
+                    self.remaining_s = rem
+            elif self.mode == "break":
+                rem = int(math.ceil(self.break_end_mono - mono))
+                if rem <= 0:
+                    self.break_remaining_s = 0
+                    self.mode = "idle"
+                    self.last_event = "break_done"
+                    trigger_sync = (False, entry["forfeits"], entry["completed"], "idle", False)
+                else:
+                    self.break_remaining_s = rem
+            elif self.mode == "forfeit_feedback":
+                if mono >= self.feedback_until:
+                    self.mode = "idle"
+                    trigger_sync = (False, entry["forfeits"], entry["completed"], "idle", False)
+
+        if trigger_sync is not None:
+            self._sync_ha_async(*trigger_sync)
+
+    def _snapshot_locked(self) -> dict[str, Any]:
+        entry = self.history.get(self.today_date, {"forfeits": 0, "completed": 0, "focus_seconds": 0})
+        return {
+            "mode": self.mode,
+            "remaining_s": self.remaining_s,
+            "total_s": self.total_s,
+            "break_remaining_s": self.break_remaining_s,
+            "forfeits_today": int(entry.get("forfeits", 0)),
+            "completed_today": int(entry.get("completed", 0)),
+            "focus_seconds_today": int(entry.get("focus_seconds", 0)),
+            "today_date": self.today_date,
+            "last_event": self.last_event,
+        }
+
+    def snapshot(self, now_dt: dt.datetime | None = None) -> dict[str, Any]:
+        with self.lock:
+            self._ensure_today_locked(now_dt)
+            return self._snapshot_locked()
+
+
+def make_placeholder_jpeg(text: str = "CAMERA STANDBY") -> bytes:
+    img = np.zeros((PREVIEW_H, PREVIEW_W, 3), dtype=np.uint8)
+    img[:] = (22, 16, 12)
+    cv2.rectangle(img, (4, 4), (PREVIEW_W - 5, PREVIEW_H - 5), (60, 50, 40), 1)
+    cv2.putText(img, text, (48, PREVIEW_H // 2 + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (180, 190, 200), 1, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+    return buf.tobytes() if ok else b""
+
+
+class VisionTracker:
+    """Local OpenCV face + eye-blink + motion centroid tracker."""
+
+    def __init__(self, engine: WorkModeEngine, ha: HAClient):
+        self.engine = engine
+        self.ha = ha
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+
+        cascade_dir = cv2.data.haarcascades
+        self.face_frontal = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_frontalface_default.xml"))
+        self.face_profile = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_profileface.xml"))
+        self.eye_cascade = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_eye.xml"))
+
+        self.gaze_x: float = 0.0
+        self.gaze_y: float = 0.0
+        self.focus_state: str = "AWAY"
+        self.person_present: bool = False
+        self.blink_seq: int = 0
+        self.camera_ok: bool = False
+        self.camera_active: bool = False
+        self.screen_on: bool = False
+        self.fps: float = 0.0
+        self.updated_at: float = time.time()
+        self.preview_jpg: bytes = make_placeholder_jpeg("CAMERA STANDBY")
+
+        self._prev_gray: np.ndarray | None = None
+        self._last_seen_mono: float = 0.0
+        self._prev_eyes_open: bool = True
+        self._last_blink_mono: float = 0.0
+        self._last_screen_poll: float = 0.0
+        self._force_probe_until: float = 0.0
+        self._cap: cv2.VideoCapture | None = None
+
+    def trigger_probe(self, seconds: float = 3.0) -> None:
+        with self.lock:
+            self._force_probe_until = max(self._force_probe_until, time.monotonic() + seconds)
+
+    def _open_camera(self) -> bool:
+        if self._cap is not None and self._cap.isOpened():
+            return True
+        dev: Any = CAMERA_DEVICE
+        if isinstance(dev, str) and dev.startswith("/dev/video"):
+            try:
+                dev = int(dev.replace("/dev/video", ""))
+            except ValueError:
+                pass
+        cap = cv2.VideoCapture(dev, cv2.CAP_V4L2)
+        if not cap.isOpened():
+            cap.release()
+            return False
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAPTURE_W)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAPTURE_H)
+        cap.set(cv2.CAP_PROP_FPS, 15)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        self._cap = cap
+        self._prev_gray = None
+        LOG.info("opened camera %s (%dx%d)", CAMERA_DEVICE, CAPTURE_W, CAPTURE_H)
+        return True
+
+    def _close_camera(self) -> None:
+        if self._cap is not None:
+            try:
+                self._cap.release()
+            except Exception:
+                pass
+            self._cap = None
+            self._prev_gray = None
+            LOG.info("released camera %s (screen off / standby)", CAMERA_DEVICE)
+
+    def process_frame(self, frame: np.ndarray, now_mono: float) -> None:
+        small = cv2.resize(frame, (PROC_W, PROC_H), interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        gray_eq = cv2.equalizeHist(gray)
+
+        faces = self.face_frontal.detectMultiScale(gray_eq, scaleFactor=1.15, minNeighbors=4, minSize=(36, 36))
+        box: tuple[int, int, int, int] | None = None
+        kind = "none"
+
+        if len(faces) > 0:
+            x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
+            box = (int(x), int(y), int(w), int(h))
+            kind = "frontal"
+        else:
+            prof = self.face_profile.detectMultiScale(gray_eq, scaleFactor=1.18, minNeighbors=4, minSize=(36, 36))
+            if len(prof) > 0:
+                x, y, w, h = max(prof, key=lambda r: r[2] * r[3])
+                box = (int(x), int(y), int(w), int(h))
+                kind = "profile"
+            else:
+                flipped = cv2.flip(gray_eq, 1)
+                prof_r = self.face_profile.detectMultiScale(flipped, scaleFactor=1.18, minNeighbors=4, minSize=(36, 36))
+                if len(prof_r) > 0:
+                    x, y, w, h = max(prof_r, key=lambda r: r[2] * r[3])
+                    box = (int(PROC_W - x - w), int(y), int(w), int(h))
+                    kind = "profile"
+
+        if box is None and self._prev_gray is not None:
+            blur_cur = cv2.GaussianBlur(gray, (15, 15), 0)
+            blur_prev = cv2.GaussianBlur(self._prev_gray, (15, 15), 0)
+            diff = cv2.absdiff(blur_cur, blur_prev)
+            _, thresh = cv2.threshold(diff, 22, 255, cv2.THRESH_BINARY)
+            thresh = cv2.dilate(thresh, None, iterations=2)
+            contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if contours:
+                big = max(contours, key=cv2.contourArea)
+                if cv2.contourArea(big) >= 650:
+                    x, y, w, h = cv2.boundingRect(big)
+                    box = (int(x), int(y), int(w), int(h))
+                    kind = "motion"
+
+        self._prev_gray = gray
+
+        target_x = self.gaze_x
+        target_y = self.gaze_y
+        new_blink = False
+
+        if box is not None:
+            x, y, w, h = box
+            cx = (x + w * 0.5) / PROC_W
+            cy = (y + h * 0.5) / PROC_H
+            raw_x = max(-1.0, min(1.0, (0.5 - cx) * 2.0))
+            raw_y = max(-1.0, min(1.0, (cy - 0.5) * 2.0))
+            alpha = 0.28 if kind != "motion" else 0.22
+            target_x = self.gaze_x + alpha * (raw_x - self.gaze_x)
+            target_y = self.gaze_y + alpha * (raw_y - self.gaze_y)
+            self._last_seen_mono = now_mono
+
+            if kind == "frontal":
+                roi = gray_eq[y : y + max(1, int(h * 0.6)), x : x + w]
+                if roi.size > 0 and w >= 50:
+                    eyes = self.eye_cascade.detectMultiScale(roi, scaleFactor=1.15, minNeighbors=3, minSize=(12, 10))
+                    eyes_open = len(eyes) >= 1
+                    if self._prev_eyes_open and not eyes_open and (now_mono - self._last_blink_mono) > 0.65:
+                        new_blink = True
+                        self._last_blink_mono = now_mono
+                    self._prev_eyes_open = eyes_open
+                focus = "FOCUSED" if abs(raw_x) < 0.72 else "LOOKING_AWAY"
+            elif kind == "profile":
+                focus = "LOOKING_AWAY"
+            else:
+                focus = "MOVEMENT"
+            present = True
+        else:
+            if (now_mono - self._last_seen_mono) >= AWAY_TIMEOUT_S:
+                focus = "AWAY"
+                present = False
+                target_x = self.gaze_x * 0.90
+                target_y = self.gaze_y * 0.90
+            else:
+                focus = self.focus_state
+                present = self.person_present
+
+        prev = cv2.resize(small, (PREVIEW_W, PREVIEW_H), interpolation=cv2.INTER_AREA)
+        sx = PREVIEW_W / PROC_W
+        sy = PREVIEW_H / PROC_H
+        badge_colors = {
+            "FOCUSED": (110, 210, 50),
+            "LOOKING_AWAY": (30, 180, 250),
+            "MOVEMENT": (245, 185, 65),
+            "AWAY": (95, 85, 240),
+        }
+        col = badge_colors.get(focus, (180, 180, 180))
+
+        if box is not None:
+            bx, by, bw, bh = int(box[0] * sx), int(box[1] * sy), int(box[2] * sx), int(box[3] * sy)
+            cv2.rectangle(prev, (bx, by), (bx + bw, by + bh), col, 2)
+            cv2.circle(prev, (bx + bw // 2, by + bh // 2), 3, col, -1)
+
+        label = focus.replace("_", " ")
+        (tw, _), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.44, 1)
+        cv2.rectangle(prev, (6, 6), (18 + tw, 24), (18, 14, 12), -1)
+        cv2.rectangle(prev, (6, 6), (18 + tw, 24), col, 1)
+        cv2.putText(prev, label, (12, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.44, col, 1, cv2.LINE_AA)
+
+        ok, enc = cv2.imencode(".jpg", prev, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
+        jpg = enc.tobytes() if ok else self.preview_jpg
+
+        with self.lock:
+            self.gaze_x = round(float(target_x), 4)
+            self.gaze_y = round(float(target_y), 4)
+            self.focus_state = focus
+            self.person_present = present
+            if new_blink:
+                self.blink_seq += 1
+            self.camera_ok = True
+            self.camera_active = True
+            self.updated_at = time.time()
+            self.preview_jpg = jpg
+
+    def run_loop(self) -> None:
+        frame_interval = 1.0 / max(1.0, TARGET_FPS)
+        fps_count = 0
+        fps_t0 = time.monotonic()
+
+        while not self.stop_event.is_set():
+            now_mono = time.monotonic()
+            self.engine.tick(now_mono)
+
+            if (now_mono - self._last_screen_poll) >= 3.0:
+                self._last_screen_poll = now_mono
+                st = self.ha.get_screen_on()
+                if st is not None:
+                    with self.lock:
+                        self.screen_on = st
+
+            wm = self.engine.snapshot()
+            with self.lock:
+                need_cam = self.screen_on or wm["mode"] in ("work", "break", "forfeit_feedback") or (now_mono < self._force_probe_until)
+
+            if not need_cam:
+                self._close_camera()
+                with self.lock:
+                    self.camera_active = False
+                    self.fps = 0.0
+                    self.updated_at = time.time()
+                self.stop_event.wait(0.5)
+                continue
+
+            if not self._open_camera():
+                t = now_mono * 0.35
+                with self.lock:
+                    self.camera_ok = False
+                    self.camera_active = False
+                    self.focus_state = "AWAY"
+                    self.person_present = False
+                    self.gaze_x = round(0.35 * math.sin(t), 4)
+                    self.gaze_y = round(0.12 * math.cos(t * 0.7), 4)
+                    self.fps = 0.0
+                    self.updated_at = time.time()
+                    self.preview_jpg = make_placeholder_jpeg("NO WEBCAM")
+                self.stop_event.wait(1.5)
+                continue
+
+            t0 = time.monotonic()
+            ok, frame = self._cap.read()
+            if not ok or frame is None:
+                LOG.warning("camera read failed, reopening")
+                self._close_camera()
+                self.stop_event.wait(0.5)
+                continue
+
+            self.process_frame(frame, t0)
+            fps_count += 1
+            if (t0 - fps_t0) >= 2.0:
+                with self.lock:
+                    self.fps = round(fps_count / (t0 - fps_t0), 1)
+                fps_count = 0
+                fps_t0 = t0
+
+            elapsed = time.monotonic() - t0
+            sleep_s = frame_interval - elapsed
+            if sleep_s > 0.005:
+                self.stop_event.wait(sleep_s)
+
+        self._close_camera()
+
+    def state_dict(self) -> dict[str, Any]:
+        wm = self.engine.snapshot()
+        with self.lock:
+            return {
+                "gaze_x": self.gaze_x,
+                "gaze_y": self.gaze_y,
+                "focus_state": self.focus_state,
+                "person_present": self.person_present,
+                "blink_seq": self.blink_seq,
+                "camera_ok": self.camera_ok,
+                "camera_active": self.camera_active,
+                "screen_on": self.screen_on,
+                "fps": self.fps,
+                "updated_at": round(self.updated_at, 3),
+                **wm,
+            }
+
+    def get_preview(self) -> bytes:
+        with self.lock:
+            return self.preview_jpg
+
+
+def make_handler(tracker: VisionTracker, engine: WorkModeEngine):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            pass
+
+        def _check_access(self) -> bool:
+            if not client_allowed(self.client_address[0]):
+                self.send_error(403, "Forbidden")
+                return False
+            return True
+
+        def _send_json(self, code: int, data: dict[str, Any]) -> None:
+            body = json.dumps(data).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self) -> dict[str, Any]:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 65536:
+                    return {}
+                return json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                return {}
+
+        def do_GET(self) -> None:
+            if not self._check_access():
+                return
+            path = self.path.split("?", 1)[0]
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            if "probe=1" in query:
+                tracker.trigger_probe(3.0)
+
+            if path == "/health":
+                st = tracker.state_dict()
+                self._send_json(200, {
+                    "ok": True,
+                    "camera_ok": st["camera_ok"],
+                    "camera_active": st["camera_active"],
+                    "screen_on": st["screen_on"],
+                    "mode": st["mode"],
+                    "fps": st["fps"],
+                })
+            elif path == "/state":
+                self._send_json(200, tracker.state_dict())
+            elif path == "/workmode/stats":
+                self._send_json(200, engine.snapshot())
+            elif path == "/preview.jpg":
+                jpg = tracker.get_preview()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(jpg)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(jpg)
+            else:
+                self._send_json(404, {"error": "not_found"})
+
+        def do_POST(self) -> None:
+            if not self._check_access():
+                return
+            path = self.path.split("?", 1)[0]
+            body = self._read_json_body()
+            if path == "/workmode/start":
+                dur = int(body.get("duration_s", POMODORO_SECONDS))
+                self._send_json(200, engine.start(dur))
+            elif path == "/workmode/forfeit":
+                self._send_json(200, engine.forfeit())
+            elif path == "/workmode/break":
+                dur = int(body.get("duration_s", BREAK_SECONDS))
+                self._send_json(200, engine.start_break(dur))
+            elif path == "/workmode/dismiss":
+                self._send_json(200, engine.dismiss())
+            else:
+                self._send_json(404, {"error": "not_found"})
+
+    return Handler
+
+
+def main() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    ha = HAClient(HA_URL, load_ha_token())
+    engine = WorkModeEngine(STATS_FILE, ha=ha, tz=TZ)
+    tracker = VisionTracker(engine, ha)
+
+    t = threading.Thread(target=tracker.run_loop, name="vision-loop", daemon=True)
+    t.start()
+
+    server = ThreadingHTTPServer((BIND_HOST, BIND_PORT), make_handler(tracker, engine))
+    server.daemon_threads = True
+
+    def _shutdown(signum: int, _frame: Any) -> None:
+        LOG.info("received signal %d, shutting down", signum)
+        tracker.stop_event.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGINT, _shutdown)
+    signal.signal(signal.SIGTERM, _shutdown)
+
+    LOG.info("jarvis-workmode-vision listening on %s:%d (camera=%s)", BIND_HOST, BIND_PORT, CAMERA_DEVICE)
+    try:
+        server.serve_forever()
+    finally:
+        tracker.stop_event.set()
+        t.join(timeout=3.0)
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

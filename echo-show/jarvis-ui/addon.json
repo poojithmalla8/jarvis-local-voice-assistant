@@ -1,18 +1,20 @@
 {
   "id": "jarvis-ui",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "command": [
     "jarvis-ui"
   ],
   "ports": [],
   "root": false,
-  "memory_mb": 28,
+  "memory_mb": 36,
   "api": 1,
   "looks": true,
   "capabilities": [
     "screen",
     "screen.face",
     "turn.style",
+    "keepawake",
+    "sound",
     "ha.read",
     "ha.call"
   ],
@@ -35,7 +37,12 @@
     "input_text.jarvis_alarm_question",
     "input_datetime.jarvis_alarm_time",
     "binary_sensor.jarvis_bedroom_lights_on",
-    "sensor.jarvis_health_compact"
+    "sensor.jarvis_health_compact",
+    "light.bedroom_jarvis_screen",
+    "input_boolean.jarvis_work_mode_active",
+    "input_number.jarvis_work_mode_forfeits_today",
+    "input_number.jarvis_work_mode_completed_today",
+    "input_text.jarvis_work_mode_status"
   ],
   "ha_call": [
     "input_boolean.toggle",
@@ -43,6 +50,8 @@
     "script.jarvis_add_calories",
     "script.jarvis_add_steps",
     "script.jarvis_toggle_bedroom_devices",
-    "script.jarvis_dismiss_alarm"
+    "script.jarvis_dismiss_alarm",
+    "script.jarvis_work_mode_start",
+    "script.jarvis_work_mode_forfeit"
   ]
 }

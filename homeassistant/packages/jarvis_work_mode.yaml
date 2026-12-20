@@ -1,0 +1,132 @@
+# Jarvis Work Mode & Idle Robot Companion (100% local).
+# Vision + Pomodoro timer + daily forfeit analytics run in jarvis-workmode-vision.service (127.0.0.1:8786).
+# Voice sentences: custom_sentences/en/work_mode.yaml
+
+input_boolean:
+  jarvis_work_mode_active:
+    name: "Jarvis Work Mode Active"
+    icon: mdi:timer-outline
+
+input_number:
+  jarvis_work_mode_forfeits_today:
+    name: "Jarvis Work Mode Forfeits Today"
+    min: 0
+    max: 999
+    step: 1
+    mode: box
+    icon: mdi:alert-circle-outline
+  jarvis_work_mode_completed_today:
+    name: "Jarvis Work Mode Completed Today"
+    min: 0
+    max: 999
+    step: 1
+    mode: box
+    icon: mdi:check-circle-outline
+
+input_text:
+  jarvis_work_mode_status:
+    name: "Jarvis Work Mode Status"
+    max: 64
+    initial: "idle"
+    icon: mdi:robot-happy-outline
+
+rest_command:
+  jarvis_work_mode_start:
+    url: "http://127.0.0.1:8786/workmode/start"
+    method: POST
+    content_type: "application/json"
+    payload: '{"duration_s": 1500}'
+  jarvis_work_mode_forfeit:
+    url: "http://127.0.0.1:8786/workmode/forfeit"
+    method: POST
+    content_type: "application/json"
+    payload: '{}'
+  jarvis_work_mode_break:
+    url: "http://127.0.0.1:8786/workmode/break"
+    method: POST
+    content_type: "application/json"
+    payload: '{"duration_s": 300}'
+
+script:
+  jarvis_work_mode_start:
+    alias: "Jarvis Work Mode Start"
+    sequence:
+      - action: rest_command.jarvis_work_mode_start
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.jarvis_work_mode_active
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_work_mode_status
+        data:
+          value: "work"
+
+  jarvis_work_mode_forfeit:
+    alias: "Jarvis Work Mode Forfeit"
+    sequence:
+      - action: rest_command.jarvis_work_mode_forfeit
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.jarvis_work_mode_active
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.jarvis_work_mode_status
+        data:
+          value: "forfeit"
+
+  jarvis_work_mode_completed:
+    alias: "Jarvis Work Mode Completed"
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.jarvis_work_mode_active
+      - action: assist_satellite.announce
+        target:
+          entity_id: assist_satellite.bedroom_jarvis_assist_satellite
+        data:
+          message: "Nice work, Poojith! 25 minutes done. Take a 5-minute break, or say start work mode when you're ready for another round."
+
+intent_script:
+  JarvisStartWorkMode:
+    action:
+      - action: script.jarvis_work_mode_start
+    speech:
+      text: "Work mode activated. 25 minutes on the clock — stay focused, Poojith!"
+
+  JarvisExitWorkMode:
+    action:
+      - if:
+          - condition: state
+            entity_id: input_boolean.jarvis_work_mode_active
+            state: "on"
+        then:
+          - action: input_number.increment
+            target:
+              entity_id: input_number.jarvis_work_mode_forfeits_today
+          - action: script.jarvis_work_mode_forfeit
+    speech:
+      text: >-
+        {% if is_state('input_boolean.jarvis_work_mode_active', 'on') or states('input_text.jarvis_work_mode_status') == 'forfeit' %}
+          {% set n = states('input_number.jarvis_work_mode_forfeits_today') | int(0) %}
+          Exiting work mode early. You've forfeited work mode {{ n }} {{ 'time' if n == 1 else 'times' }} today.
+        {% else %}
+          Work mode isn't currently active.
+        {% endif %}
+
+  JarvisWorkModeStatus:
+    speech:
+      text: >-
+        {% set active = is_state('input_boolean.jarvis_work_mode_active', 'on') %}
+        {% set f = states('input_number.jarvis_work_mode_forfeits_today') | int(0) %}
+        {% set c = states('input_number.jarvis_work_mode_completed_today') | int(0) %}
+        Work mode is currently {{ 'active' if active else 'off' }}.
+        Today you have completed {{ c }} {{ 'session' if c == 1 else 'sessions' }} and forfeited work mode {{ f }} {{ 'time' if f == 1 else 'times' }}.
+
+  JarvisTakeBreak:
+    action:
+      - action: rest_command.jarvis_work_mode_break
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.jarvis_work_mode_active
+    speech:
+      text: "Taking a 5-minute break. Say start work mode whenever you're ready for another round."

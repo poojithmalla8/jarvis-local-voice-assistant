@@ -1,0 +1,34 @@
+# Jarvis Work Mode phrases for Speech-to-Phrase (local, fast).
+language: "en"
+intents:
+  JarvisStartWorkMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] activate work mode"
+          - "[hey] [jarvis] start work mode"
+          - "[hey] [jarvis] enter work mode"
+          - "[hey] [jarvis] begin work mode"
+          - "[hey] [jarvis] work mode on"
+          - "[hey] [jarvis] start another work session"
+          - "[hey] [jarvis] start a work session"
+  JarvisExitWorkMode:
+    data:
+      - sentences:
+          - "[hey] [jarvis] exit work mode"
+          - "[hey] [jarvis] stop work mode"
+          - "[hey] [jarvis] quit work mode"
+          - "[hey] [jarvis] cancel work mode"
+          - "[hey] [jarvis] end work mode"
+          - "[hey] [jarvis] forfeit work mode"
+          - "[hey] [jarvis] work mode off"
+  JarvisWorkModeStatus:
+    data:
+      - sentences:
+          - "[hey] [jarvis] work mode status"
+          - "[hey] [jarvis] work mode stats"
+          - "[hey] [jarvis] how many times did i forfeit work mode today"
+          - "[hey] [jarvis] how many times did i forfeit work mode"
+  JarvisTakeBreak:
+    data:
+      - sentences:
+          - "[hey] [jarvis] take a break"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Jarvis Work Mode Vision & Pomodoro Tracker (100% local OpenCV)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tinku
+Group=tinku
+SupplementaryGroups=video
+Environment=TZ=America/Los_Angeles
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/home/tinku/src/voice-assistant/workmode
+ExecStart=/mnt/ssd/voice-assistant/workmode/venv/bin/python /home/tinku/src/voice-assistant/workmode/jarvis-workmode-vision.py
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

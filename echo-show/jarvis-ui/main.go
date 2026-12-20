@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -23,38 +24,55 @@ var assets embed.FS
 type state struct {
 	mu sync.Mutex
 
-	temp         string
-	condition    string
-	todoCount    int
-	todoItems    []string
-	steps        int
-	stepsGoal    int
-	calories     int
-	caloriesGoal int
-	lastMeal     string
-	pushups      bool
-	squats       bool
-	situps       bool
-	run          bool
-	alarmEnabled bool
-	alarmRinging bool
-	alarmQ       string
-	alarmTime    string
+	temp          string
+	condition     string
+	todoCount     int
+	todoItems     []string
+	steps         int
+	stepsGoal     int
+	calories      int
+	caloriesGoal  int
+	lastMeal      string
+	pushups       bool
+	squats        bool
+	situps        bool
+	run           bool
+	alarmEnabled  bool
+	alarmRinging  bool
+	alarmQ        string
+	alarmTime     string
 	lightsOn      bool
 	healthCompact string
 
+	// Work Mode + Idle Robot Screensaver state
+	screenOn           bool
+	workActive         bool
+	forfeitsToday      int
+	completedToday     int
+	workStatus         string
+	vision             VisionState
+	preferredMode      uiMode
+	lastDashboardTouch time.Time
+	blinkUntil         time.Time
+	lastBlinkSeq       int
+	nextAutoBlink      time.Time
+	prevVisionMode     string
+
 	bgPeriod string
+	wmBGSet  bool
 }
 
 func newState() *state {
 	return &state{
-		temp:         "--",
-		condition:    "San Jose",
-		stepsGoal:    12000,
-		caloriesGoal: 2200,
-		lastMeal:     "None logged yet",
+		temp:          "--",
+		condition:     "San Jose",
+		stepsGoal:     12000,
+		caloriesGoal:  2200,
+		lastMeal:      "None logged yet",
 		alarmTime:     "08:30",
 		healthCompact: "Sleep -- • 0m active",
+		preferredMode: modeScreensaver,
+		nextAutoBlink: time.Now().Add(4 * time.Second),
 	}
 }
 
@@ -104,54 +122,60 @@ func formatInt(n int) string {
 	return b.String()
 }
 
-func formatAlarmTime(raw string) string {
-	parts := strings.Split(strings.TrimSpace(raw), ":")
-	if len(parts) < 2 {
+func parseNum(s string, fallback int) int {
+	s = strings.TrimSpace(s)
+	if s == "" || s == "unknown" || s == "unavailable" {
+		return fallback
+	}
+	if f, err := strconv.ParseFloat(s, 64); err == nil {
+		return int(math.Round(f))
+	}
+	return fallback
+}
+
+func formatAlarmTime(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || s == "unknown" || s == "unavailable" {
 		return "8:30 AM"
+	}
+	parts := strings.Split(s, ":")
+	if len(parts) < 2 {
+		return s
 	}
 	h, err1 := strconv.Atoi(parts[0])
 	m, err2 := strconv.Atoi(parts[1])
 	if err1 != nil || err2 != nil {
-		return "8:30 AM"
+		return s
 	}
 	ampm := "AM"
 	if h >= 12 {
 		ampm = "PM"
+		if h > 12 {
+			h -= 12
+		}
 	}
-	h12 := h % 12
-	if h12 == 0 {
-		h12 = 12
+	if h == 0 {
+		h = 12
 	}
-	return fmt.Sprintf("%d:%02d %s", h12, m, ampm)
-}
-
-func parseNum(s string, def int) int {
-	s = strings.TrimSpace(s)
-	if s == "" || s == "unknown" || s == "unavailable" {
-		return def
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-		return def
-	}
-	return int(math.Round(f))
+	return fmt.Sprintf("%d:%02d %s", h, m, ampm)
 }
 
 func (st *state) applyHA(ev addonapi.HAState) bool {
-	if !ev.Known {
-		return false
-	}
-	v := strings.TrimSpace(ev.State)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 
+	v := strings.TrimSpace(ev.State)
 	switch {
-	case ev.Entity == "sensor.san_jose_temperature" && ev.Attribute == "":
+	case ev.Entity == "sensor.san_jose_temperature":
 		if v != "" && v != "unknown" && v != "unavailable" {
-			st.temp = v
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				st.temp = strconv.Itoa(int(math.Round(f)))
+			} else {
+				st.temp = v
+			}
 			return true
 		}
-	case ev.Entity == "sensor.san_jose_weather_condition" && ev.Attribute == "":
+	case ev.Entity == "sensor.san_jose_weather_condition":
 		if v != "" && v != "unknown" && v != "unavailable" {
 			st.condition = v
 			return true
@@ -160,18 +184,18 @@ func (st *state) applyHA(ev addonapi.HAState) bool {
 		st.todoCount = parseNum(v, 0)
 		return true
 	case ev.Entity == "sensor.jarvis_todo_summary" && ev.Attribute == "items_pipe":
-		if v == "" || v == "None" || v == "unknown" || v == "unavailable" {
+		if v == "" || v == "unknown" || v == "unavailable" {
 			st.todoItems = nil
 		} else {
-			raw := strings.Split(v, "||")
-			items := make([]string, 0, len(raw))
-			for _, it := range raw {
-				it = strings.TrimSpace(it)
-				if it != "" {
-					items = append(items, it)
+			parts := strings.Split(v, "||")
+			out := make([]string, 0, len(parts))
+			for _, p := range parts {
+				p = strings.TrimSpace(p)
+				if p != "" {
+					out = append(out, p)
 				}
 			}
-			st.todoItems = items
+			st.todoItems = out
 		}
 		return true
 	case ev.Entity == "input_number.jarvis_steps":
@@ -231,6 +255,23 @@ func (st *state) applyHA(ev addonapi.HAState) bool {
 			st.healthCompact = v
 			return true
 		}
+	case ev.Entity == "light.bedroom_jarvis_screen":
+		st.screenOn = (v == "on")
+		return true
+	case ev.Entity == "input_boolean.jarvis_work_mode_active":
+		st.workActive = (v == "on")
+		return true
+	case ev.Entity == "input_number.jarvis_work_mode_forfeits_today":
+		st.forfeitsToday = parseNum(v, 0)
+		return true
+	case ev.Entity == "input_number.jarvis_work_mode_completed_today":
+		st.completedToday = parseNum(v, 0)
+		return true
+	case ev.Entity == "input_text.jarvis_work_mode_status":
+		if v != "" && v != "unknown" && v != "unavailable" {
+			st.workStatus = v
+			return true
+		}
 	}
 	return false
 }
@@ -244,6 +285,17 @@ func truncate(s string, maxChars int) string {
 }
 
 func (st *state) buildScene(now time.Time) addonapi.Block {
+	switch st.effectiveMode(now) {
+	case modeWork:
+		return st.buildWorkModeScene(now)
+	case modeScreensaver:
+		return st.buildScreensaverScene(now)
+	default:
+		return st.buildDashboardScene(now)
+	}
+}
+
+func (st *state) buildDashboardScene(now time.Time) addonapi.Block {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 
@@ -256,7 +308,6 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 	}
 	weatherStr := "San Jose • " + st.condition
 
-	// Build Daily To-Do list items (top 4 tappable buttons + overflow indicator)
 	todoBlocks := make([]addonapi.Block, 0, 5)
 	shown := len(st.todoItems)
 	if shown > 4 {
@@ -288,14 +339,7 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 
 	todoHeader := fmt.Sprintf("DAILY TO-DO (%d)", st.todoCount)
 
-	// Solo Leveling Steps progress
-	stepsRatio := float64(st.steps) / float64(max(1, st.stepsGoal))
-	if stepsRatio > 1 {
-		stepsRatio = 1
-	}
-	if stepsRatio < 0 {
-		stepsRatio = 0
-	}
+	stepsRatio := clampf(float64(st.steps)/float64(max(1, st.stepsGoal)), 0, 1)
 	doneQuests := 0
 	for _, b := range []bool{st.pushups, st.squats, st.situps, st.run} {
 		if b {
@@ -309,18 +353,10 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 	}
 	stepsLabel := fmt.Sprintf("%s / %s steps", formatInt(st.steps), stepsGoalStr)
 
-	// Calories progress
-	calRatio := float64(st.calories) / float64(max(1, st.caloriesGoal))
-	if calRatio > 1 {
-		calRatio = 1
-	}
-	if calRatio < 0 {
-		calRatio = 0
-	}
+	calRatio := clampf(float64(st.calories)/float64(max(1, st.caloriesGoal)), 0, 1)
 	calLabel := fmt.Sprintf("%s / %s kcal", formatInt(st.calories), formatInt(st.caloriesGoal))
 	mealText := "Last: " + truncate(st.lastMeal, 34)
 
-	// Bottom alarm chip
 	alarmLabel := "Alarm " + formatAlarmTime(st.alarmTime)
 	if !st.alarmEnabled && !st.alarmRinging {
 		alarmLabel += " (Off)"
@@ -333,13 +369,12 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 		alarmLabel = "ALARM: " + q + " = ?"
 	}
 
-	lightsLabel := "Bedroom Lights"
+	lightsLabel := "Lights"
 	if st.lightsOn {
 		lightsLabel = "Lights: ON"
 	}
 
 	slots := []addonapi.Slot{
-		// Top-left: Time & Date (clears top-center status pill)
 		addonapi.CanvasSlot("clock_time", 0.025, 0.025, 0.240, 0.100, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "title",
@@ -353,8 +388,6 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 			Align: "start",
 			Text:  dateStr,
 		}, "#cbd5e1"),
-
-		// Top-right: San Jose Temperature & Weather
 		addonapi.CanvasSlot("weather_temp", 0.735, 0.025, 0.240, 0.100, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "title",
@@ -368,8 +401,6 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 			Align: "end",
 			Text:  weatherStr,
 		}, "#cbd5e1"),
-
-		// Left Card: Daily To-Do List (x: 16..374 -> 0.017..0.390, y: 102..410 -> 0.212..0.854)
 		addonapi.CanvasSlot("todo_hdr", 0.030, 0.225, 0.345, 0.062, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "small",
@@ -384,8 +415,6 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 				{Items: todoBlocks},
 			},
 		}),
-
-		// Middle Card: Solo Leveling Daily Quest & Steps (x: 386..660 -> 0.402..0.687)
 		addonapi.CanvasSlot("quest_hdr", 0.415, 0.225, 0.260, 0.062, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "small",
@@ -434,8 +463,6 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 			Label:    "Run",
 			Selected: st.run,
 		}),
-
-		// Right Card: Daily Food & Calories (x: 672..944 -> 0.700..0.983)
 		addonapi.CanvasSlot("cal_hdr", 0.713, 0.225, 0.258, 0.062, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "small",
@@ -471,22 +498,27 @@ func (st *state) buildScene(now time.Time) addonapi.Block {
 			ID:    "cal_500",
 			Label: "+500",
 		}),
-
-		// Bottom Quick Controls Strip (y: 0.870..0.985)
-		addonapi.CanvasSlot("btn_lights", 0.018, 0.870, 0.310, 0.115, addonapi.Block{
+		// Bottom Quick Controls Strip
+		addonapi.CanvasSlot("btn_lights", 0.018, 0.870, 0.210, 0.115, addonapi.Block{
 			Type:     addonapi.BlockChip,
 			ID:       "btn_lights",
 			Label:    lightsLabel,
 			Icon:     "mdi:lightbulb",
 			Selected: st.lightsOn,
 		}),
-		addonapi.CanvasSlot("btn_steps", 0.345, 0.870, 0.235, 0.115, addonapi.Block{
+		addonapi.CanvasSlot("btn_work_start", 0.240, 0.870, 0.210, 0.115, addonapi.Block{
 			Type:  addonapi.BlockButton,
-			ID:    "btn_steps",
-			Label: "+1k Steps",
-			Icon:  "mdi:walk",
+			ID:    "btn_work_start",
+			Label: "Work Mode",
+			Icon:  "mdi:timer-outline",
 		}),
-		addonapi.CanvasSlot("btn_alarm", 0.598, 0.870, 0.384, 0.115, addonapi.Block{
+		addonapi.CanvasSlot("btn_screensaver", 0.462, 0.870, 0.175, 0.115, addonapi.Block{
+			Type:  addonapi.BlockChip,
+			ID:    "btn_screensaver",
+			Label: "Robot",
+			Icon:  "mdi:robot-happy-outline",
+		}),
+		addonapi.CanvasSlot("btn_alarm", 0.650, 0.870, 0.332, 0.115, addonapi.Block{
 			Type:     addonapi.BlockChip,
 			ID:       "btn_alarm",
 			Label:    alarmLabel,
@@ -537,7 +569,7 @@ func uploadTurnPack(ctx context.Context, c *addonapi.Client) error {
 		if _, err := c.PutTurnFrame(ctx, f.name, b); err != nil {
 			return fmt.Errorf("put turn frame %s: %w", f.name, err)
 		}
-		time.Sleep(110 * time.Millisecond) // stay well under 20 req/s rate limit
+		time.Sleep(110 * time.Millisecond)
 	}
 
 	shade := 0.45
@@ -596,24 +628,34 @@ func seedHA(ctx context.Context, c *addonapi.Client, st *state) {
 		{"input_datetime.jarvis_alarm_time", ""},
 		{"binary_sensor.jarvis_bedroom_lights_on", ""},
 		{"sensor.jarvis_health_compact", ""},
+		{"light.bedroom_jarvis_screen", ""},
+		{"input_boolean.jarvis_work_mode_active", ""},
+		{"input_number.jarvis_work_mode_forfeits_today", ""},
+		{"input_number.jarvis_work_mode_completed_today", ""},
+		{"input_text.jarvis_work_mode_status", ""},
 	}
 	for _, r := range refs {
-		if v, err := c.HAGet(ctx, r[0], r[1]); err == nil {
-			st.applyHA(v)
+		hs, err := c.HAGet(ctx, r[0], r[1])
+		if err != nil {
+			log.Printf("HAGet(%s,%s): %v", r[0], r[1], err)
+			continue
+		}
+		if hs.Known {
+			st.applyHA(hs)
 		}
 	}
 }
 
 func main() {
-	sock := os.Getenv("TECHO5_ADDON_API")
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	sock := os.Getenv("TECHO5_API")
 	if sock == "" {
-		log.Fatal("TECHO5_ADDON_API is not set")
+		log.Fatal("TECHO5_API not set")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Ensure Pacific time matches the user's zone even if device TZ defaults to UTC.
 	if loc, err := time.LoadLocation("America/Los_Angeles"); err == nil {
 		time.Local = loc
 	}
@@ -639,6 +681,8 @@ func run(ctx context.Context, sock string) error {
 
 	st := newState()
 	screenCh := c.WatchScreen()
+	vBase := visionBaseURL()
+	hc := &http.Client{Timeout: 1200 * time.Millisecond}
 
 	seedHA(ctx, c, st)
 
@@ -660,40 +704,121 @@ func run(ctx context.Context, sock string) error {
 		st.mu.Lock()
 		st.bgPeriod = p
 		st.mu.Unlock()
-		log.Printf("loaded %s wallpaper", p)
 		return nil
 	}
 
-	pushScene := func() {
-		now := time.Now()
-		if err := putBG(now); err != nil {
-			log.Printf("putBG error: %v", err)
+	ensureWorkBG := func() error {
+		st.mu.Lock()
+		done := st.wmBGSet
+		st.mu.Unlock()
+		if done {
+			return nil
 		}
+		b, err := RenderWorkModeBG()
+		if err != nil {
+			return err
+		}
+		if _, err := c.PutImage(ctx, "wm_bg", b); err != nil {
+			return err
+		}
+		// Seed initial placeholder preview so wm_preview slot is always valid
+		if initEyes, err := RenderRobotEyesJPEG(EyeOpts{Width: 360, Height: 240, Mood: MoodFocused, WorkBanner: true}); err == nil {
+			_, _ = c.PutImage(ctx, "wm_eyes", initEyes)
+		}
+		if prev, err := fetchVisionPreview(ctx, hc, vBase); err == nil {
+			_, _ = c.PutImage(ctx, "wm_preview", prev)
+		} else if ph, err := RenderRobotEyesJPEG(EyeOpts{Width: 280, Height: 168, Mood: MoodAway}); err == nil {
+			_, _ = c.PutImage(ctx, "wm_preview", ph)
+		}
+		st.mu.Lock()
+		st.wmBGSet = true
+		st.mu.Unlock()
+		return nil
+	}
+
+	// Keep-awake hold manager for Work Mode
+	var awakeHandle string
+	var awakeRenewAt time.Time
+	syncAwake := func(need bool) {
+		now := time.Now()
+		if need {
+			if awakeHandle == "" {
+				if aw, err := c.HoldAwake(ctx, 15*time.Minute); err == nil {
+					awakeHandle = aw.Handle
+					awakeRenewAt = now.Add(10 * time.Minute)
+				}
+			} else if now.After(awakeRenewAt) {
+				if aw, err := c.RenewAwake(ctx, awakeHandle, 15*time.Minute); err == nil {
+					awakeHandle = aw.Handle
+					awakeRenewAt = now.Add(10 * time.Minute)
+				}
+			}
+		} else if awakeHandle != "" {
+			_ = c.ReleaseAwake(ctx, awakeHandle)
+			awakeHandle = ""
+		}
+	}
+	defer syncAwake(false)
+
+	pushScene := func() {
+		if !st.shouldAnimate() {
+			syncAwake(false)
+			return
+		}
+		now := time.Now()
+		mode := st.effectiveMode(now)
+		syncAwake(mode == modeWork)
+
+		switch mode {
+		case modeDashboard:
+			if err := putBG(now); err != nil {
+				log.Printf("putBG error: %v", err)
+			}
+		case modeWork:
+			if err := ensureWorkBG(); err != nil {
+				log.Printf("ensureWorkBG error: %v", err)
+			}
+			opts := st.computeEyeOpts(now, modeWork)
+			if img, err := RenderRobotEyesJPEG(opts); err == nil {
+				_, _ = c.PutImage(ctx, "wm_eyes", img)
+			}
+		case modeScreensaver:
+			opts := st.computeEyeOpts(now, modeScreensaver)
+			if img, err := RenderRobotEyesJPEG(opts); err == nil {
+				_, _ = c.PutImage(ctx, "robot_bg", img)
+			}
+		}
+
 		scene := st.buildScene(now)
 		if err := c.SetScene(ctx, addonapi.OnPage, scene); err != nil {
 			log.Printf("SetScene error: %v", err)
 		}
 	}
 
-	// Push initial home face immediately
-	pushScene()
+	// Only push initial scene if Echo Show screen is already on!
+	if st.shouldAnimate() {
+		pushScene()
+	}
 
-	// Upload animated voice waveform turn pack in background so face shows instantly
 	go func() {
 		if err := uploadTurnPack(ctx, c); err != nil {
 			log.Printf("uploadTurnPack error: %v", err)
-		} else {
-			log.Printf("turn pack uploaded cleanly")
 		}
 	}()
 
-	// Refresh clock every 15 seconds (and swap wallpaper when period changes)
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
+	// Vision state + robot eye animation ticker (~6 Hz when screen is on, paused when off)
+	animTicker := time.NewTicker(170 * time.Millisecond)
+	defer animTicker.Stop()
 
-	// Debounce rapid HA updates
+	// Webcam preview ticker (~2.5 Hz ONLY during Work Mode while screen is on)
+	previewTicker := time.NewTicker(400 * time.Millisecond)
+	defer previewTicker.Stop()
+
+	clockTicker := time.NewTicker(15 * time.Second)
+	defer clockTicker.Stop()
+
 	dirty := false
-	debounce := time.NewTicker(350 * time.Millisecond)
+	debounce := time.NewTicker(250 * time.Millisecond)
 	defer debounce.Stop()
 
 	for {
@@ -702,74 +827,168 @@ func run(ctx context.Context, sock string) error {
 			return nil
 		case <-c.Done():
 			return c.Err()
-		case <-ticker.C:
-			pushScene()
+
+		case <-animTicker.C:
+			if !st.shouldAnimate() {
+				syncAwake(false)
+				continue
+			}
+			now := time.Now()
+			vs, err := fetchVisionState(ctx, hc, vBase)
+			playDone := false
+			st.mu.Lock()
+			if err == nil {
+				if st.prevVisionMode == "work" && vs.Mode == "break" {
+					playDone = true
+				}
+				st.prevVisionMode = vs.Mode
+				st.vision = vs
+				if vs.BlinkSeq > st.lastBlinkSeq {
+					st.lastBlinkSeq = vs.BlinkSeq
+					st.blinkUntil = now.Add(220 * time.Millisecond)
+				}
+			}
+			if now.After(st.nextAutoBlink) {
+				st.blinkUntil = now.Add(220 * time.Millisecond)
+				st.nextAutoBlink = now.Add(4200 * time.Millisecond)
+			}
+			st.mu.Unlock()
+
+			if playDone {
+				_ = c.PlaySound(ctx, "done")
+			}
+
+			mode := st.effectiveMode(now)
+			if mode == modeScreensaver || mode == modeWork {
+				pushScene()
+			}
+
+		case <-previewTicker.C:
+			if !st.shouldAnimate() || st.effectiveMode(time.Now()) != modeWork {
+				continue
+			}
+			if jpg, err := fetchVisionPreview(ctx, hc, vBase); err == nil {
+				_, _ = c.PutImage(ctx, "wm_preview", jpg)
+			}
+
+		case <-clockTicker.C:
+			if st.shouldAnimate() {
+				pushScene()
+			}
+
 		case <-debounce.C:
 			if dirty {
 				dirty = false
-				pushScene()
+				if st.shouldAnimate() {
+					pushScene()
+				} else {
+					syncAwake(false)
+				}
 			}
+
 		case ev, ok := <-c.Events():
 			if !ok {
 				return c.Err()
 			}
-			if ha, ok := addonapi.HAStateOf(ev); ok {
-				if st.applyHA(ha) {
-					dirty = true
+			if ev.Event == addonapi.EventHAState {
+				var hs addonapi.HAState
+				if err := ev.Decode(&hs); err == nil {
+					if st.applyHA(hs) {
+						dirty = true
+					}
 				}
 			}
+
 		case sev, ok := <-screenCh:
 			if !ok {
 				return c.Err()
 			}
 			if sev.Event == addonapi.EventTouch {
-				handleTouch(ctx, c, st, sev.Touch.ID)
+				handleTouch(ctx, c, hc, vBase, st, sev.Touch.ID)
+				dirty = true
 			}
 		}
 	}
 }
 
-func handleTouch(ctx context.Context, c *addonapi.Client, st *state, id string) {
+func handleTouch(ctx context.Context, c *addonapi.Client, hc *http.Client, vBase string, st *state, id string) {
 	log.Printf("touch: %s", id)
 	var err error
+	now := time.Now()
 	switch {
+	case id == "btn_dashboard":
+		st.mu.Lock()
+		st.preferredMode = modeDashboard
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
+	case id == "btn_screensaver":
+		st.mu.Lock()
+		st.preferredMode = modeScreensaver
+		st.mu.Unlock()
+	case id == "btn_work_start":
+		_ = postVisionAction(ctx, hc, vBase, "/workmode/start")
+		err = c.HACall(ctx, "script.jarvis_work_mode_start", nil, nil)
+	case id == "btn_work_forfeit":
+		_ = postVisionAction(ctx, hc, vBase, "/workmode/forfeit")
+		err = c.HACall(ctx, "script.jarvis_work_mode_forfeit", nil, nil)
 	case strings.HasPrefix(id, "todo_"):
+		st.mu.Lock()
+		st.lastDashboardTouch = now
 		idx, convErr := strconv.Atoi(strings.TrimPrefix(id, "todo_"))
-		if convErr == nil {
-			st.mu.Lock()
-			var summary string
-			if idx >= 0 && idx < len(st.todoItems) {
-				summary = st.todoItems[idx]
-			}
-			st.mu.Unlock()
-			if summary != "" {
-				err = c.HACall(ctx, "script.jarvis_complete_todo", nil, map[string]any{"item": summary})
-			}
+		var summary string
+		if convErr == nil && idx >= 0 && idx < len(st.todoItems) {
+			summary = st.todoItems[idx]
+		}
+		st.mu.Unlock()
+		if summary != "" {
+			err = c.HACall(ctx, "script.jarvis_complete_todo", nil, map[string]any{"item": summary})
 		}
 	case id == "q_pushups":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_quest_pushups"}, nil)
 	case id == "q_squats":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_quest_squats"}, nil)
 	case id == "q_situps":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_quest_situps"}, nil)
 	case id == "q_run":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_quest_run"}, nil)
 	case id == "cal_250":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "script.jarvis_add_calories", nil, map[string]any{"amount": 250})
 	case id == "cal_500":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "script.jarvis_add_calories", nil, map[string]any{"amount": 500})
 	case id == "btn_steps":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "script.jarvis_add_steps", nil, map[string]any{"amount": 1000})
 	case id == "btn_lights":
+		st.mu.Lock()
+		st.lastDashboardTouch = now
+		st.mu.Unlock()
 		err = c.HACall(ctx, "script.jarvis_toggle_bedroom_devices", nil, nil)
 	case id == "btn_alarm":
 		st.mu.Lock()
+		st.lastDashboardTouch = now
 		ringing := st.alarmRinging
 		st.mu.Unlock()
-		if ringing {
-			// Tap does not bypass puzzle; remind user via HA or keep ringing — only voice solves it!
-			log.Printf("alarm ringing: say 'Hey Jarvis, the answer is ...' to solve")
-		} else {
+		if !ringing {
 			err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_alarm_enabled"}, nil)
 		}
 	}

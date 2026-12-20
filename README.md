@@ -89,7 +89,8 @@ Step-by-step instructions: **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**
 | [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md) | What every file in this repo is |
 | [docs/PRIVACY_AND_SECURITY.md](docs/PRIVACY_AND_SECURITY.md) | Where data lives, secrets handling |
 | [docs/SELF_LEARNING.md](docs/SELF_LEARNING.md) | Safe nightly self-learning: alias learning, LLM few-shot notes, guardrails |
-| [docs/AI_BRAIN_AND_OVERFLOW.md](docs/AI_BRAIN_AND_OVERFLOW.md) | AI Brain stack (Hindsight, vault MCP, FreeLLMAPI) and the 45 s overflow router used by Jarvis |
+| [docs/AI_BRAIN_AND_OVERFLOW.md
+- [Work Mode & Idle Robot Companion Screensaver](docs/WORK_MODE_AND_ROBOT_SCREENSAVER.md)](docs/AI_BRAIN_AND_OVERFLOW.md) | AI Brain stack (Hindsight, vault MCP, FreeLLMAPI) and the 45 s overflow router used by Jarvis |
 
 ## Repository layout
 

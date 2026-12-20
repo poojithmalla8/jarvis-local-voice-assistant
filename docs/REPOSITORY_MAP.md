@@ -88,6 +88,15 @@ time of day, weather, to-dos, steps, listening/thinking/reply animations).
 `go.mod` contains a local `replace` used during development; point it at your
 TECHO5 checkout to build.
 
+## workmode/
+
+| Path | Purpose |
+|---|---|
+| `workmode/jarvis-workmode-vision.py` | 100% local OpenCV face/blink/motion tracker + 25m Pomodoro & daily forfeit analytics HTTP service on `:8786` (see `docs/WORK_MODE_AND_ROBOT_SCREENSAVER.md`) |
+| `workmode/test_workmode_vision.py` | Silent unit tests for Pomodoro lifecycle, midnight PT rollover, motion tracking, and IP allowlist |
+| `workmode/requirements.txt` | Python dependencies (`opencv-python-headless<5`, `numpy`) |
+| `systemd/jarvis-workmode-vision.service` | Systemd unit running the vision tracker with `SupplementaryGroups=video` |
+
 ## Not included on purpose
 
 Home Assistant `.storage/` (contains auth tokens and pairing keys), databases,
