@@ -55,7 +55,7 @@ Ports: 10310 Wyoming STT, 10311 enrollment/log page (basic auth), 10312 internal
 | `test-stt.py` | Sends synthesized phrases to an STT port and times them |
 | `voice-e2e.py` | End-to-end timing through the whole pipeline |
 | `test-voice-lock.py` | Voice lock self-test with synthetic voices (restores your enrollment) |
-| `jarvis-selfcorrect.py` | Nightly self-correction (run by the systemd timer) |
+| `jarvis-selfcorrect.py` | Nightly safe self-learning (run by the systemd timer): learned aliases + jarvis:latest few-shot notes, see SELF_LEARNING.md |
 | `jarvis-selfcorrect-revert.sh` | Undo a self-correction run (`list`, `last`, or a timestamp) |
 
 The scripts read credentials from files outside the repo and never print them.

@@ -88,6 +88,7 @@ Step-by-step instructions: **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common problems and fixes |
 | [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md) | What every file in this repo is |
 | [docs/PRIVACY_AND_SECURITY.md](docs/PRIVACY_AND_SECURITY.md) | Where data lives, secrets handling |
+| [docs/SELF_LEARNING.md](docs/SELF_LEARNING.md) | Safe nightly self-learning: alias learning, LLM few-shot notes, guardrails |
 
 ## Repository layout
 
