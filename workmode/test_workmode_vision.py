@@ -87,13 +87,16 @@ def test_motion_tracking_and_preview():
         f2 = np.zeros((360, 640, 3), dtype=np.uint8)
         f2[120:240, 460:580] = 240
         tr.process_frame(f2, now_mono=10.2)
+        f3 = np.zeros((360, 640, 3), dtype=np.uint8)
+        f3[120:240, 490:610] = 240
+        tr.process_frame(f3, now_mono=10.35)
         assert tr.focus_state == "MOVEMENT"
         assert tr.person_present is True
         assert tr.gaze_x < 0.0  # mirrored X tracks the right-side motion
         assert len(tr.get_preview()) > 1000
 
         # After AWAY_TIMEOUT_S with static frames -> AWAY
-        tr.process_frame(f2, now_mono=10.2 + wm.AWAY_TIMEOUT_S + 1.0)
+        tr.process_frame(f3, now_mono=10.35 + wm.AWAY_TIMEOUT_S + 1.0)
         assert tr.focus_state == "AWAY"
         assert tr.person_present is False
 
@@ -110,3 +113,33 @@ if __name__ == "__main__":
     test_motion_tracking_and_preview()
     test_ip_allowlist()
     print("ALL PYTHON WORKMODE VISION TESTS PASSED")
+
+def test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion():
+    import numpy as np, cv2
+    wd = wm.WaveDetector(480, 270)
+    prev = np.zeros((270, 480), dtype=np.uint8)
+    # 1. Linear walk across screen should NOT trigger wave
+    triggered_linear = False
+    for i in range(10):
+        cur = np.zeros((270, 480), dtype=np.uint8)
+        cv2.circle(cur, (80 + i * 28, 120), 22, 240, -1)
+        w, _ = wd.update(prev, cur, None, 100.0 + i * 0.1)
+        triggered_linear = triggered_linear or w
+        prev = cur
+    assert not triggered_linear, "Linear walk should not false-trigger wave"
+
+    # 2. Rapid left-right hand oscillation MUST trigger wave
+    wd2 = wm.WaveDetector(480, 270)
+    prev = np.zeros((270, 480), dtype=np.uint8)
+    xs = [320, 365, 315, 370, 310, 365, 315, 365]
+    triggered_wave = False
+    side = ""
+    for i, x in enumerate(xs):
+        cur = np.zeros((270, 480), dtype=np.uint8)
+        cv2.circle(cur, (x, 110), 22, 245, -1)
+        w, side = wd2.update(prev, cur, (180, 60, 80, 90), 200.0 + i * 0.12)
+        if w:
+            triggered_wave = True
+        prev = cur
+    assert triggered_wave, "Horizontal hand oscillation should trigger wave"
+    assert side == "left", f"Expected viewer-POV left side for x>240, got {side}"

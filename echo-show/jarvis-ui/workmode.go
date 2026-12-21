@@ -22,12 +22,16 @@ const (
 	modeWork        uiMode = "work"
 )
 
-// VisionState mirrors GET http://192.168.1.195:8786/state from jarvis-workmode-vision.service.
+// VisionState mirrors GET http://192.168.1.100:8786/state from jarvis-workmode-vision.service.
 type VisionState struct {
 	GazeX             float64 `json:"gaze_x"`
 	GazeY             float64 `json:"gaze_y"`
 	FocusState        string  `json:"focus_state"`
 	PersonPresent     bool    `json:"person_present"`
+	TrackerSource     string  `json:"tracker_source"`
+	WaveDetected      bool    `json:"wave_detected"`
+	WaveSide          string  `json:"wave_side"`
+	WaveTS            float64 `json:"wave_ts"`
 	BlinkSeq          int     `json:"blink_seq"`
 	CameraOK          bool    `json:"camera_ok"`
 	CameraActive      bool    `json:"camera_active"`
@@ -48,7 +52,7 @@ func visionBaseURL() string {
 	if u := strings.TrimSpace(os.Getenv("JARVIS_VISION_URL")); u != "" {
 		return strings.TrimRight(u, "/")
 	}
-	return "http://192.168.1.195:8786"
+	return "http://192.168.1.100:8786"
 }
 
 func fetchVisionState(ctx context.Context, hc *http.Client, base string) (VisionState, error) {
@@ -153,11 +157,17 @@ func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 
+	phase := float64(now.UnixMilli()) / 1000.0
 	gx, gy := st.vision.GazeX, st.vision.GazeY
 	if !st.vision.PersonPresent {
-		t := float64(now.UnixMilli()) / 1000.0
-		gx = 0.28 * math.Sin(t*0.42)
-		gy = 0.10 * math.Cos(t*0.31)
+		// Calmly centered when nobody is in frame (NO erratic random wandering)
+		gx = 0
+		gy = 0
+	}
+	waving := st.vision.WaveDetected
+	waveSide := st.vision.WaveSide
+	if waveSide != "left" && waveSide != "right" {
+		waveSide = "right"
 	}
 
 	blink := 0.0
@@ -194,22 +204,28 @@ func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
 
 	if m == modeWork {
 		return EyeOpts{
-			Width:      360,
+			Width:      320,
 			Height:     240,
 			GazeX:      gx,
 			GazeY:      gy,
 			Blink:      blink,
 			Mood:       mood,
+			Waving:     waving,
+			WaveSide:   waveSide,
+			Phase:      phase,
 			WorkBanner: true,
 		}
 	}
 	return EyeOpts{
-		Width:  480,
-		Height: 240,
-		GazeX:  gx,
-		GazeY:  gy,
-		Blink:  blink,
-		Mood:   mood,
+		Width:    480,
+		Height:   240,
+		GazeX:    gx,
+		GazeY:    gy,
+		Blink:    blink,
+		Mood:     mood,
+		Waving:   waving,
+		WaveSide: waveSide,
+		Phase:    phase,
 	}
 }
 

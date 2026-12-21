@@ -22,6 +22,7 @@ import logging
 import math
 import os
 import signal
+from collections import deque
 import threading
 import time
 import urllib.error
@@ -32,6 +33,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import cv2
+cv2.setNumThreads(2)
 import numpy as np
 
 logging.basicConfig(
@@ -44,6 +46,7 @@ TZ = ZoneInfo(os.environ.get("WORKMODE_TZ", "America/Los_Angeles"))
 BIND_HOST = os.environ.get("WORKMODE_HOST", "0.0.0.0")
 BIND_PORT = int(os.environ.get("WORKMODE_PORT", "8786"))
 CAMERA_DEVICE = os.environ.get("WORKMODE_CAMERA", "/dev/video0")
+YUNET_MODEL = os.environ.get("WORKMODE_YUNET_MODEL", "/mnt/ssd/voice-assistant/workmode/models/face_detection_yunet_2023mar.onnx")
 CAPTURE_W = int(os.environ.get("WORKMODE_CAPTURE_W", "640"))
 CAPTURE_H = int(os.environ.get("WORKMODE_CAPTURE_H", "360"))
 PROC_W = 480
@@ -360,8 +363,90 @@ def make_placeholder_jpeg(text: str = "CAMERA STANDBY") -> bytes:
     return buf.tobytes() if ok else b""
 
 
+class WaveDetector:
+    """Lightweight local hand-wave detector via Farneback optical-flow horizontal oscillation."""
+
+    def __init__(self, width: int, height: int):
+        self.w = width
+        self.h = height
+        self.fw = 96
+        self.fh = 54
+        self._events: deque[tuple[float, int, float]] = deque(maxlen=24)  # (t, dir, cx_norm)
+        self.wave_until: float = 0.0
+        self.cooldown_until: float = 0.0
+        self.wave_side: str = "right"
+        self.wave_ts: float = 0.0
+
+    def update(
+        self,
+        prev_gray: np.ndarray,
+        cur_gray: np.ndarray,
+        face_box: tuple[int, int, int, int] | None,
+        now_mono: float,
+    ) -> tuple[bool, str]:
+        roi_h = int(self.h * 0.82)
+        p_small = cv2.resize(prev_gray[:roi_h, :], (self.fw, self.fh), interpolation=cv2.INTER_AREA)
+        c_small = cv2.resize(cur_gray[:roi_h, :], (self.fw, self.fh), interpolation=cv2.INTER_AREA)
+
+        flow = cv2.calcOpticalFlowFarneback(
+            p_small, c_small, None,
+            pyr_scale=0.5, levels=2, winsize=9, iterations=2, poly_n=5, poly_sigma=1.1, flags=0,
+        )
+        vx = flow[..., 0]
+        vy = flow[..., 1]
+
+        # Mask out the core face box so head nods / talking don't false-trigger waves
+        valid = np.ones((self.fh, self.fw), dtype=bool)
+        if face_box is not None:
+            fx, fy, fw, fh = face_box
+            sx = self.fw / float(self.w)
+            sy = self.fh / float(roi_h)
+            x0 = max(0, int((fx - fw * 0.05) * sx))
+            y0 = max(0, int((fy - fh * 0.05) * sy))
+            x1 = min(self.fw, int((fx + fw * 1.05) * sx))
+            y1 = min(self.fh, int((fy + fh * 1.05) * sy))
+            if x1 > x0 and y1 > y0:
+                valid[y0:y1, x0:x1] = False
+
+        # Active horizontal motion pixels (faster horizontally than vertically)
+        active = valid & (np.abs(vx) >= 1.2) & (np.abs(vx) >= np.abs(vy) * 1.15)
+        cnt = int(np.count_nonzero(active))
+        min_px = 18
+        max_px = int(self.fw * self.fh * 0.45)
+
+        if min_px <= cnt <= max_px:
+            mean_vx = float(np.mean(vx[active]))
+            if abs(mean_vx) >= 1.25:
+                ys, xs = np.nonzero(active)
+                cx_norm = float(np.mean(xs)) / float(self.fw)
+                direction = 1 if mean_vx > 0 else -1
+                self._events.append((now_mono, direction, cx_norm))
+
+        # Prune samples older than 1.4s
+        while self._events and (now_mono - self._events[0][0]) > 1.4:
+            self._events.popleft()
+
+        if now_mono >= self.cooldown_until and len(self._events) >= 4:
+            reversals = 0
+            last_dir = self._events[0][1]
+            for _, d, _ in list(self._events)[1:]:
+                if d != last_dir:
+                    reversals += 1
+                    last_dir = d
+            if reversals >= 3:
+                avg_cx = sum(e[2] for e in self._events) / len(self._events)
+                # Viewer-POV side: camera right (cx > 0.5) is viewer's left
+                self.wave_side = "left" if avg_cx > 0.5 else "right"
+                self.wave_until = now_mono + 3.0
+                self.cooldown_until = now_mono + 3.6
+                self.wave_ts = time.time()
+                self._events.clear()
+
+        return (now_mono < self.wave_until), self.wave_side
+
+
 class VisionTracker:
-    """Local OpenCV face + eye-blink + motion centroid tracker."""
+    """Local OpenCV YuNet DNN face + wave + sustained-motion tracker."""
 
     def __init__(self, engine: WorkModeEngine, ha: HAClient):
         self.engine = engine
@@ -369,15 +454,31 @@ class VisionTracker:
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
 
+        self.yunet = None
+        if os.path.exists(YUNET_MODEL) and hasattr(cv2, "FaceDetectorYN"):
+            try:
+                self.yunet = cv2.FaceDetectorYN.create(
+                    YUNET_MODEL, "", (PROC_W, PROC_H),
+                    score_threshold=0.52, nms_threshold=0.3, top_k=5,
+                )
+                LOG.info("loaded YuNet face detector: %s", YUNET_MODEL)
+            except Exception as e:
+                LOG.warning("YuNet init failed, falling back to Haar: %s", e)
+
         cascade_dir = cv2.data.haarcascades
         self.face_frontal = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_frontalface_default.xml"))
         self.face_profile = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_profileface.xml"))
         self.eye_cascade = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_eye.xml"))
+        self.wave_detector = WaveDetector(PROC_W, PROC_H)
 
         self.gaze_x: float = 0.0
         self.gaze_y: float = 0.0
         self.focus_state: str = "AWAY"
         self.person_present: bool = False
+        self.tracker_source: str = "none"
+        self.wave_detected: bool = False
+        self.wave_side: str = "right"
+        self.wave_ts: float = 0.0
         self.blink_seq: int = 0
         self.camera_ok: bool = False
         self.camera_active: bool = False
@@ -388,6 +489,7 @@ class VisionTracker:
 
         self._prev_gray: np.ndarray | None = None
         self._last_seen_mono: float = 0.0
+        self._motion_streak: int = 0
         self._prev_eyes_open: bool = True
         self._last_blink_mono: float = 0.0
         self._last_screen_poll: float = 0.0
@@ -418,6 +520,7 @@ class VisionTracker:
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self._cap = cap
         self._prev_gray = None
+        self._motion_streak = 0
         LOG.info("opened camera %s (%dx%d)", CAMERA_DEVICE, CAPTURE_W, CAPTURE_H)
         return True
 
@@ -429,6 +532,7 @@ class VisionTracker:
                 pass
             self._cap = None
             self._prev_gray = None
+            self._motion_streak = 0
             LOG.info("released camera %s (screen off / standby)", CAMERA_DEVICE)
 
     def process_frame(self, frame: np.ndarray, now_mono: float) -> None:
@@ -436,41 +540,76 @@ class VisionTracker:
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         gray_eq = cv2.equalizeHist(gray)
 
-        faces = self.face_frontal.detectMultiScale(gray_eq, scaleFactor=1.15, minNeighbors=4, minSize=(36, 36))
         box: tuple[int, int, int, int] | None = None
         kind = "none"
+        source = "none"
+        turned_away = False
 
-        if len(faces) > 0:
-            x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
-            box = (int(x), int(y), int(w), int(h))
-            kind = "frontal"
-        else:
-            prof = self.face_profile.detectMultiScale(gray_eq, scaleFactor=1.18, minNeighbors=4, minSize=(36, 36))
-            if len(prof) > 0:
-                x, y, w, h = max(prof, key=lambda r: r[2] * r[3])
-                box = (int(x), int(y), int(w), int(h))
-                kind = "profile"
-            else:
-                flipped = cv2.flip(gray_eq, 1)
-                prof_r = self.face_profile.detectMultiScale(flipped, scaleFactor=1.18, minNeighbors=4, minSize=(36, 36))
-                if len(prof_r) > 0:
-                    x, y, w, h = max(prof_r, key=lambda r: r[2] * r[3])
-                    box = (int(PROC_W - x - w), int(y), int(w), int(h))
+        # 1. Primary: YuNet DNN face detector (robust across desk distance, tilt & indoor light)
+        if self.yunet is not None:
+            self.yunet.setInputSize((PROC_W, PROC_H))
+            _, yfaces = self.yunet.detect(small)
+            if yfaces is not None and len(yfaces) > 0:
+                best = max(yfaces, key=lambda r: float(r[2]) * float(r[3]))
+                x, y, w, h = int(best[0]), int(best[1]), int(best[2]), int(best[3])
+                x = max(0, min(PROC_W - 1, x))
+                y = max(0, min(PROC_H - 1, y))
+                w = max(1, min(PROC_W - x, w))
+                h = max(1, min(PROC_H - y, h))
+                box = (x, y, w, h)
+                source = "yunet"
+                # Estimate head yaw from eye-to-nose landmark symmetry
+                re_x, le_x, nose_x = float(best[4]), float(best[6]), float(best[8])
+                eye_dist = abs(le_x - re_x)
+                eye_mid = 0.5 * (re_x + le_x)
+                if eye_dist > 4.0 and abs(nose_x - eye_mid) / eye_dist > 0.36:
+                    turned_away = True
                     kind = "profile"
+                else:
+                    kind = "frontal"
 
+        # 2. Fallback: Haar frontal/profile if YuNet unavailable or missed
+        if box is None and self.yunet is None:
+            faces = self.face_frontal.detectMultiScale(gray_eq, scaleFactor=1.15, minNeighbors=4, minSize=(36, 36))
+            if len(faces) > 0:
+                x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
+                box = (int(x), int(y), int(w), int(h))
+                kind = "frontal"
+                source = "haar"
+            else:
+                prof = self.face_profile.detectMultiScale(gray_eq, scaleFactor=1.18, minNeighbors=4, minSize=(36, 36))
+                if len(prof) > 0:
+                    x, y, w, h = max(prof, key=lambda r: r[2] * r[3])
+                    box = (int(x), int(y), int(w), int(h))
+                    kind = "profile"
+                    source = "haar"
+
+        # 3. Sustained-motion fallback ONLY when >= 2 consecutive frames have real body motion
         if box is None and self._prev_gray is not None:
             blur_cur = cv2.GaussianBlur(gray, (15, 15), 0)
             blur_prev = cv2.GaussianBlur(self._prev_gray, (15, 15), 0)
             diff = cv2.absdiff(blur_cur, blur_prev)
-            _, thresh = cv2.threshold(diff, 22, 255, cv2.THRESH_BINARY)
+            _, thresh = cv2.threshold(diff, 26, 255, cv2.THRESH_BINARY)
             thresh = cv2.dilate(thresh, None, iterations=2)
             contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            if contours:
-                big = max(contours, key=cv2.contourArea)
-                if cv2.contourArea(big) >= 650:
+            big = max(contours, key=cv2.contourArea) if contours else None
+            if big is not None and cv2.contourArea(big) >= 950:
+                self._motion_streak += 1
+                if self._motion_streak >= 2:
                     x, y, w, h = cv2.boundingRect(big)
                     box = (int(x), int(y), int(w), int(h))
                     kind = "motion"
+                    source = "motion"
+            else:
+                self._motion_streak = 0
+        elif box is not None:
+            self._motion_streak = 0
+
+        # 4. Local Wave Detection (uses previous gray frame before overwriting)
+        wave_active = False
+        wave_side = self.wave_side
+        if self._prev_gray is not None:
+            wave_active, wave_side = self.wave_detector.update(self._prev_gray, gray, box if kind != "motion" else None, now_mono)
 
         self._prev_gray = gray
 
@@ -482,9 +621,11 @@ class VisionTracker:
             x, y, w, h = box
             cx = (x + w * 0.5) / PROC_W
             cy = (y + h * 0.5) / PROC_H
-            raw_x = max(-1.0, min(1.0, (0.5 - cx) * 2.0))
-            raw_y = max(-1.0, min(1.0, (cy - 0.5) * 2.0))
-            alpha = 0.28 if kind != "motion" else 0.22
+            # Viewer-POV horizontal mirroring:
+            # When viewer moves to their left, they move right in raw camera image (cx > 0.5) -> raw_x < 0 (robot looks left)
+            raw_x = max(-1.0, min(1.0, (0.5 - cx) * 2.15))
+            raw_y = max(-1.0, min(1.0, (cy - 0.48) * 2.0))
+            alpha = 0.50 if kind != "motion" else 0.30
             target_x = self.gaze_x + alpha * (raw_x - self.gaze_x)
             target_y = self.gaze_y + alpha * (raw_y - self.gaze_y)
             self._last_seen_mono = now_mono
@@ -498,7 +639,7 @@ class VisionTracker:
                         new_blink = True
                         self._last_blink_mono = now_mono
                     self._prev_eyes_open = eyes_open
-                focus = "FOCUSED" if abs(raw_x) < 0.72 else "LOOKING_AWAY"
+                focus = "FOCUSED" if (not turned_away and abs(raw_x) < 0.78) else "LOOKING_AWAY"
             elif kind == "profile":
                 focus = "LOOKING_AWAY"
             else:
@@ -508,8 +649,13 @@ class VisionTracker:
             if (now_mono - self._last_seen_mono) >= AWAY_TIMEOUT_S:
                 focus = "AWAY"
                 present = False
-                target_x = self.gaze_x * 0.90
-                target_y = self.gaze_y * 0.90
+                # Smoothly return to calm center (NO random wandering)
+                target_x = self.gaze_x * 0.82
+                target_y = self.gaze_y * 0.82
+                if abs(target_x) < 0.01:
+                    target_x = 0.0
+                if abs(target_y) < 0.01:
+                    target_y = 0.0
             else:
                 focus = self.focus_state
                 present = self.person_present
@@ -530,11 +676,12 @@ class VisionTracker:
             cv2.rectangle(prev, (bx, by), (bx + bw, by + bh), col, 2)
             cv2.circle(prev, (bx + bw // 2, by + bh // 2), 3, col, -1)
 
-        label = focus.replace("_", " ")
+        label = "WAVE!" if wave_active else focus.replace("_", " ")
+        label_col = (255, 230, 70) if wave_active else col
         (tw, _), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.44, 1)
         cv2.rectangle(prev, (6, 6), (18 + tw, 24), (18, 14, 12), -1)
-        cv2.rectangle(prev, (6, 6), (18 + tw, 24), col, 1)
-        cv2.putText(prev, label, (12, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.44, col, 1, cv2.LINE_AA)
+        cv2.rectangle(prev, (6, 6), (18 + tw, 24), label_col, 1)
+        cv2.putText(prev, label, (12, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.44, label_col, 1, cv2.LINE_AA)
 
         ok, enc = cv2.imencode(".jpg", prev, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
         jpg = enc.tobytes() if ok else self.preview_jpg
@@ -544,6 +691,10 @@ class VisionTracker:
             self.gaze_y = round(float(target_y), 4)
             self.focus_state = focus
             self.person_present = present
+            self.tracker_source = source
+            self.wave_detected = wave_active
+            self.wave_side = wave_side
+            self.wave_ts = round(self.wave_detector.wave_ts, 3)
             if new_blink:
                 self.blink_seq += 1
             self.camera_ok = True
@@ -581,14 +732,14 @@ class VisionTracker:
                 continue
 
             if not self._open_camera():
-                t = now_mono * 0.35
                 with self.lock:
                     self.camera_ok = False
                     self.camera_active = False
                     self.focus_state = "AWAY"
                     self.person_present = False
-                    self.gaze_x = round(0.35 * math.sin(t), 4)
-                    self.gaze_y = round(0.12 * math.cos(t * 0.7), 4)
+                    self.wave_detected = False
+                    self.gaze_x = 0.0
+                    self.gaze_y = 0.0
                     self.fps = 0.0
                     self.updated_at = time.time()
                     self.preview_jpg = make_placeholder_jpeg("NO WEBCAM")
@@ -626,6 +777,10 @@ class VisionTracker:
                 "gaze_y": self.gaze_y,
                 "focus_state": self.focus_state,
                 "person_present": self.person_present,
+                "tracker_source": self.tracker_source,
+                "wave_detected": self.wave_detected,
+                "wave_side": self.wave_side,
+                "wave_ts": self.wave_ts,
                 "blink_seq": self.blink_seq,
                 "camera_ok": self.camera_ok,
                 "camera_active": self.camera_active,
