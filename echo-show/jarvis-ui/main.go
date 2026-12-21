@@ -648,9 +648,12 @@ func seedHA(ctx context.Context, c *addonapi.Client, st *state) {
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	sock := os.Getenv("TECHO5_API")
+	sock := os.Getenv("TECHO5_ADDON_API")
 	if sock == "" {
-		log.Fatal("TECHO5_API not set")
+		sock = os.Getenv("TECHO5_API")
+	}
+	if sock == "" {
+		log.Fatal("TECHO5_ADDON_API not set")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
