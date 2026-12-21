@@ -71,6 +71,7 @@ func newState() *state {
 		lastMeal:      "None logged yet",
 		alarmTime:     "08:30",
 		healthCompact: "Sleep -- • 0m active",
+		screenOn:      true,
 		preferredMode: modeScreensaver,
 		nextAutoBlink: time.Now().Add(4 * time.Second),
 	}
@@ -810,7 +811,7 @@ func run(ctx context.Context, sock string) error {
 	}()
 
 	// Vision state + robot eye animation ticker (~6 Hz when screen is on, paused when off)
-	animTicker := time.NewTicker(170 * time.Millisecond)
+	animTicker := time.NewTicker(200 * time.Millisecond)
 	defer animTicker.Stop()
 
 	// Webcam preview ticker (~2.5 Hz ONLY during Work Mode while screen is on)
@@ -834,6 +835,16 @@ func run(ctx context.Context, sock string) error {
 		case <-animTicker.C:
 			if !st.shouldAnimate() {
 				syncAwake(false)
+				// Slow heartbeat to detect screen turning back on via vision service
+				if time.Now().Unix()%3 == 0 {
+					if vs, err := fetchVisionState(ctx, hc, vBase); err == nil && vs.ScreenOn {
+						st.mu.Lock()
+						st.screenOn = true
+						st.vision = vs
+						st.mu.Unlock()
+						pushScene()
+					}
+				}
 				continue
 			}
 			now := time.Now()
@@ -846,6 +857,9 @@ func run(ctx context.Context, sock string) error {
 				}
 				st.prevVisionMode = vs.Mode
 				st.vision = vs
+				if !vs.ScreenOn && vs.Mode == "idle" {
+					st.screenOn = false
+				}
 				if vs.BlinkSeq > st.lastBlinkSeq {
 					st.lastBlinkSeq = vs.BlinkSeq
 					st.blinkUntil = now.Add(220 * time.Millisecond)

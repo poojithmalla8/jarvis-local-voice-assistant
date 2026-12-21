@@ -12,9 +12,9 @@ func TestStateTransitionsAndScreenOffSafety(t *testing.T) {
 	st := newState()
 	now := time.Date(2026, 12, 20, 9, 15, 0, 0, time.UTC)
 
-	// 1. Default screenOn is false (bedtime/sleep-safe): must NOT animate
-	if st.shouldAnimate() {
-		t.Fatalf("expected shouldAnimate() == false before screen is confirmed on")
+	// 1. Initial screenOn is true so home face renders immediately on startup (SetScene never wakes a sleeping screen)
+	if !st.shouldAnimate() {
+		t.Fatalf("expected shouldAnimate() == true initially so home face renders")
 	}
 
 	// Turn screen on via HA event -> defaults to Idle Robot Screensaver

@@ -237,7 +237,7 @@ func (st *state) buildScreensaverScene(now time.Time) addonapi.Block {
 			Align: "start",
 			Text:  timeStr,
 		}, "#94a3b8"),
-		addonapi.CanvasSlot("ss_stats", 0.650, 0.025, 0.325, 0.095, addonapi.Block{
+		addonapi.CanvasSlot("ss_stats", 0.735, 0.025, 0.240, 0.095, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "small",
 			Align: "end",
@@ -249,7 +249,7 @@ func (st *state) buildScreensaverScene(now time.Time) addonapi.Block {
 			Label: "Dashboard",
 			Icon:  "mdi:view-dashboard",
 		}),
-		addonapi.CanvasSlot("btn_work_start", 0.755, 0.865, 0.220, 0.110, addonapi.Block{
+		addonapi.CanvasSlot("btn_work_start", 0.735, 0.865, 0.240, 0.110, addonapi.Block{
 			Type:  addonapi.BlockChip,
 			ID:    "btn_work_start",
 			Label: "Work Mode",
@@ -340,27 +340,27 @@ func (st *state) buildWorkModeScene(now time.Time) addonapi.Block {
 	}
 
 	slots := []addonapi.Slot{
-		addonapi.CanvasSlot("wm_title", 0.025, 0.022, 0.360, 0.085, addonapi.Block{
+		addonapi.CanvasSlot("wm_title", 0.025, 0.025, 0.240, 0.085, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "body",
 			Bold:  true,
 			Align: "start",
-			Text:  "JARVIS WORK MODE",
+			Text:  "WORK MODE",
 		}, "#38bdf8"),
-		addonapi.CanvasSlot("wm_focus", 0.390, 0.022, 0.340, 0.085, addonapi.Block{
+		addonapi.CanvasSlot("wm_focus", 0.025, 0.125, 0.480, 0.065, addonapi.Block{
 			Type:  addonapi.BlockText,
-			Size:  "body",
+			Size:  "small",
 			Bold:  true,
 			Align: "center",
 			Text:  focusLabel,
 		}, focusColor),
-		addonapi.CanvasSlot("wm_clock", 0.760, 0.022, 0.215, 0.085, addonapi.Block{
+		addonapi.CanvasSlot("wm_clock", 0.735, 0.025, 0.240, 0.085, addonapi.Block{
 			Type:  addonapi.BlockText,
 			Size:  "body",
 			Align: "end",
 			Text:  timeStr,
 		}, "#94a3b8"),
-		addonapi.CanvasSlot("wm_eyes", 0.025, 0.145, 0.480, 0.680, addonapi.Block{
+		addonapi.CanvasSlot("wm_eyes", 0.025, 0.195, 0.480, 0.640, addonapi.Block{
 			Type: addonapi.BlockImage,
 			Name: "wm_eyes",
 			Fit:  "contain",
