@@ -1,0 +1,48 @@
+use_default_settings: true
+
+general:
+  instance_name: "Jarvis Local Search"
+  enable_metrics: false
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "en-US"
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 3.5
+  max_request_timeout: 4.0
+  pool_connections: 32
+  pool_maxsize: 10
+  enable_http2: true
+
+server:
+  port: 8080
+  bind_address: "0.0.0.0"
+  secret_key: "CHANGE_ME_GENERATE_WITH_OPENSSL_RAND_HEX_32"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+ui:
+  static_use_hash: true
+
+engines:
+  - name: duckduckgo
+    disabled: false
+  - name: brave
+    disabled: true
+  - name: wikipedia
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: google news
+    disabled: false
+  - name: bing news
+    disabled: false
+  - name: yahoo news
+    disabled: false

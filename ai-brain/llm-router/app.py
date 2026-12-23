@@ -27,8 +27,15 @@ from jarvis_enhancements import (
     prune_jarvis_tools,
     sanitize_stream_delta,
     sanitize_voice_reply,
+    strip_reasoning,
     try_local_direct_answer,
     validate_tool_calls,
+)
+from live_tools import (
+    LIVE_TOOL_NAMES,
+    LIVE_TOOL_SCHEMAS,
+    check_outbound_privacy,
+    execute_live_tool,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -89,6 +96,8 @@ JARVIS_LOCAL_DIRECT = env_b("JARVIS_LOCAL_DIRECT", True)
 # Route non-private general Jarvis questions to FreeLLMAPI first (with fast local Ollama fallback).
 JARVIS_GENERAL_USE_FREELMAPI = env_b("JARVIS_GENERAL_USE_FREELMAPI", True)
 JARVIS_FREELMAPI_FAST_TIMEOUT_SEC = env_f("JARVIS_FREELMAPI_FAST_TIMEOUT_SEC", 12)
+JARVIS_LIVE_TOOLS_ENABLED = env_b("JARVIS_LIVE_TOOLS_ENABLED", True)
+JARVIS_LIVE_TOOL_MAX_ROUNDS = int(env_f("JARVIS_LIVE_TOOL_MAX_ROUNDS", 3))
 # Home Assistant's system prompt (~3,000 chars: tool instructions + exposed-entity context such as names/areas)
 # is replaced by this generic prompt before a Jarvis request goes to FreeLLMAPI, and is not counted toward
 # the complex-prompt size. Only the conversation turns decide complexity.
@@ -149,24 +158,24 @@ def record(entry):
 # ---------------- Jarvis privacy guard ----------------
 
 _JARVIS_DENY_WORDS = [
-    # security / secrets (same spirit as the nightly self-learning deny list)
-    "away", "guard", "arm", "armed", "disarm", "unlock", "unlocked", "lock", "locked", "pin", "pins",
-    "code", "codes", "passcode", "password", "passphrase", "token", "tokens", "secret", "secrets",
-    "key", "keys", "api key", "nextcloud", "cloud", "ssh", "sudo", "delete", "remove", "erase", "shell",
-    "terminal", "command line", "email", "e mail", "mail", "sms", "text message", "bank", "card", "cards",
-    "credit", "guest", "bypass", "override", "admin", "login", "log in", "credential", "credentials",
-    "camera", "record", "snapshot", "voice lock", "voiceprint", "enroll", "biometric", "biometrics", "2fa",
-    "otp", "security", "private", "account", "router", "wifi", "wi fi", "leaving", "home alone",
+    # security / secrets / admin (phrases & unambiguous terms — avoids false positives on everyday words)
+    "away mode", "guard mode", "arm security", "disarm", "unlock", "passcode", "password", "passphrase",
+    "pin code", "access code", "security code", "api key", "ssh key", "private key", "token", "tokens",
+    "secret", "secrets", "nextcloud", "ssh", "sudo", "shell", "terminal", "command line",
+    "my email", "send email", "send sms", "text message", "bank account", "credit card", "debit card",
+    "bank card", "guest access", "bypass", "admin", "login", "log in", "credential", "credentials",
+    "voice lock", "voiceprint", "enroll", "biometric", "biometrics", "2fa", "otp", "ssn",
+    "wifi password", "wi fi password", "router password", "home alone",
     # smart-home / device control
-    "light", "lights", "lamp", "lamps", "bulb", "bulbs", "fan", "fans", "oscillation", "oscillate",
-    "tv", "television", "apple tv", "media", "music", "volume", "mute", "unmute", "play", "pause", "resume",
-    "screen", "display", "speaker", "microphone", "mic", "routine", "routines", "goodnight", "good night",
-    "good morning", "movie mode", "night mode", "scene", "scenes", "switch", "plug", "thermostat",
-    "turn on", "turn off", "switch on", "switch off", "dim", "brighten", "brightness", "timer", "alarm",
-    "alarms", "reminder", "reminders", "todo", "to do", "shopping list", "bedroom", "home assistant",
-    "device", "devices", "temperature sensor", "sleep timer",
+    "bedroom light", "floor lamp", "tv light", "tower fan", "omnibreeze", "oscillation", "oscillate",
+    "apple tv", "echo show", "home dashboard", "robot view", "work mode", "movie mode", "night mode",
+    "goodnight", "good night", "good morning", "smart switch", "light switch", "smart plug", "thermostat",
+    "turn on", "turn off", "switch on", "switch off", "dim", "brighten", "brightness",
+    "puzzle alarm", "home assistant", "temperature sensor", "sleep timer", "shopping list",
+    "to do list", "todo list", "bedroom",
 ]
 _JARVIS_DENY_RE = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in sorted(_JARVIS_DENY_WORDS, key=len, reverse=True)) + r")\b")
+_SECRET_DIGIT_CTX_RE = re.compile(r"\b(?:pin|passcode|password|code|otp|ssn|card|account|routing)\b[^\n]{0,20}\d{3,}", re.IGNORECASE)
 _DIGIT_WORDS = {"zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
 
 
@@ -201,36 +210,88 @@ def jarvis_conversation_chars(body):
 
 
 def jarvis_private_reason(body, native=None):
-    """Return why a Jarvis request must stay local, or None if it is general knowledge."""
+    """Return why the CURRENT Jarvis turn must stay local, or None if it is general companion chat.
+
+    Does NOT pin later general questions just because earlier turns in the same HA conversation
+    controlled a smart-home device.
+    """
     msgs = [m for m in (body.get("messages") or []) if isinstance(m, dict)]
-    # Device/tool traffic: a tool result or an earlier tool call means Home Assistant device context.
-    for m in msgs:
-        if m.get("role") == "tool" or m.get("tool_calls") or m.get("images"):
-            return "tool-or-device-context"
-    if native is not None and any(isinstance(m, dict) and m.get("images") for m in (native.get("messages") or [])):
-        return "tool-or-device-context"
-    # Scan user + assistant turns (not the fixed HA system prompt, not tool schemas).
-    texts = [_msg_text(m) for m in msgs if m.get("role") in ("user", "assistant")]
-    if isinstance(body.get("prompt"), str):
-        texts.append(body["prompt"])
-    for raw in texts:
-        t = (raw or "").lower()
-        if not t.strip():
+    # Active HA tool roundtrip: the last non-system message is a tool result from Home Assistant.
+    for m in reversed(msgs):
+        r = m.get("role")
+        if r == "system":
             continue
-        if re.search(r"\d{3,}", t):
-            return "digits"
-        words = re.findall(r"[a-z0-9']+", t.replace("-", " "))
-        run = 0
-        for w in words:
-            run = run + 1 if (w in _DIGIT_WORDS or w.isdigit()) else 0
-            if run >= 3:
-                return "spoken-digits"
-        mm = _JARVIS_DENY_RE.search(" ".join(words))
-        if mm:
-            return "private-or-home-keyword"
-        if re.search(r"@|https?:", t):
-            return "address"
+        if r == "tool":
+            return "tool-or-device-context"
+        if r == "user" and m.get("images"):
+            return "tool-or-device-context"
+        break
+    if native is not None:
+        nmsgs = [m for m in (native.get("messages") or []) if isinstance(m, dict)]
+        for m in reversed(nmsgs):
+            if m.get("role") == "system":
+                continue
+            if m.get("role") == "user" and m.get("images"):
+                return "tool-or-device-context"
+            break
+    # Smart-home tool turn stays strictly local.
+    if jarvis_needs_tools(msgs):
+        return "smart-home-tool-turn"
+
+    # Scan ONLY the current user turn (plus prompt if /v1/completions)
+    cur_text = last_user_text(msgs)
+    if not cur_text and isinstance(body.get("prompt"), str):
+        cur_text = body["prompt"]
+    t = (cur_text or "").lower().strip()
+    if not t:
+        return None
+    # Strict outbound privacy check (IPs, MACs, Tailscale, local hosts, HA entities, tokens, emails, phones, street addr)
+    priv_hit = check_outbound_privacy(cur_text, is_url=False)
+    if priv_hit:
+        return "outbound-privacy:" + priv_hit
+    # Long numeric sequences (6+ digits = account/PIN/card) or digits in secret context
+    if re.search(r"\d{6,}", t) or _SECRET_DIGIT_CTX_RE.search(t):
+        return "digits"
+    words = re.findall(r"[a-z0-9']+", t.replace("-", " "))
+    run = 0
+    for w in words:
+        run = run + 1 if (w in _DIGIT_WORDS) else 0
+        if run >= 4:
+            return "spoken-digits"
+    if _JARVIS_DENY_RE.search(" ".join(words)):
+        return "private-or-home-keyword"
     return None
+
+
+def sanitize_messages_for_cloud(msgs: list) -> list:
+    """Strip HA tool calls, tool results, smart-home turns, and any privacy-flagged turns before cloud egress."""
+    clean = []
+    skip_next_assistant = False
+    for m in (msgs or []):
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        if role == "system":
+            continue
+        if role == "tool" or m.get("tool_calls"):
+            skip_next_assistant = True
+            continue
+        txt = _msg_text(m)
+        if role == "user":
+            if jarvis_needs_tools([{"role": "user", "content": txt}]) or check_outbound_privacy(txt, is_url=False):
+                skip_next_assistant = True
+                continue
+            skip_next_assistant = False
+            clean.append({"role": "user", "content": txt})
+        elif role == "assistant":
+            if skip_next_assistant:
+                skip_next_assistant = False
+                continue
+            if check_outbound_privacy(txt, is_url=False):
+                continue
+            if txt.strip():
+                clean.append({"role": "assistant", "content": txt})
+    return clean
 
 
 class UpstreamError(Exception):
@@ -470,6 +531,134 @@ async def stream_free(path, body, timeout):
     raise last or UpstreamError("freellmapi failed")
 
 
+# ---------------- Live read-only tool loop (both FreeLLMAPI & local Ollama) ----------------
+
+async def _call_ollama_native_json(model: str, messages: list, tools: list, timeout: float):
+    url = LOCAL_BASE_URL[:-3] + "/api/chat" if LOCAL_BASE_URL.endswith("/v1") else LOCAL_BASE_URL + "/api/chat"
+    payload = {
+        "model": model,
+        "messages": messages,
+        "tools": tools,
+        "stream": False,
+        "options": {"num_ctx": JARVIS_LOCAL_NUM_CTX},
+        "keep_alive": -1,
+    }
+    try:
+        r = await client.post(url, json=payload, timeout=httpx.Timeout(timeout, connect=5))
+    except httpx.TimeoutException:
+        raise UpstreamError(f"local timeout after {timeout}s")
+    except httpx.HTTPError as e:
+        raise UpstreamError(f"local connection error: {type(e).__name__}")
+    if r.status_code >= 400:
+        raise UpstreamError(f"local HTTP {r.status_code}", r.status_code)
+    try:
+        return r.json()
+    except ValueError:
+        raise UpstreamError("local returned non-JSON")
+
+
+async def run_live_tool_loop(
+    backend: str,
+    model: str,
+    base_messages: list,
+    timeout: float,
+    entry: dict,
+) -> tuple[str, str | None, list[str]]:
+    """Run bounded live-tool loop on either 'freellmapi' or 'local-ollama'.
+
+    Executes ONLY LIVE_TOOL_NAMES (weather_forecast, web_search, web_fetch) server-side.
+    Never executes any Home Assistant tool. Returns (clean_reply_text, routed_via, tools_used).
+    """
+    sys_msg = {"role": "system", "content": build_voice_system_prompt(has_live_tools=True)}
+    if backend == "freellmapi":
+        conv = sanitize_messages_for_cloud(base_messages)
+    else:
+        conv = []
+        for m in base_messages:
+            if not isinstance(m, dict) or m.get("role") == "system":
+                continue
+            if m.get("role") == "tool" or m.get("tool_calls"):
+                continue
+            t = _msg_text(m)
+            if t.strip():
+                conv.append({"role": m.get("role"), "content": t})
+    work_msgs = [sys_msg] + conv
+    routed_via = None
+    tools_used: list[str] = []
+
+    for round_idx in range(JARVIS_LIVE_TOOL_MAX_ROUNDS + 1):
+        offer_tools = LIVE_TOOL_SCHEMAS if round_idx < JARVIS_LIVE_TOOL_MAX_ROUNDS else []
+        if backend == "freellmapi":
+            req_body = {"model": model, "messages": work_msgs, "stream": False}
+            if offer_tools:
+                req_body["tools"] = offer_tools
+            _, data, routed = await call_free("/chat/completions", req_body, timeout)
+            if routed:
+                routed_via = routed
+            msg = ((data.get("choices") or [{}])[0]).get("message") or {}
+            raw_tcs = msg.get("tool_calls") or []
+            text = msg.get("content") or ""
+            if isinstance(text, list):
+                text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
+        else:
+            data = await _call_ollama_native_json(model, work_msgs, offer_tools, timeout)
+            msg = data.get("message") or {}
+            raw_tcs = msg.get("tool_calls") or []
+            text = msg.get("content") or ""
+
+        # Filter strictly to allowed live read-only tools (blocks prompt-injected HA tool calls!)
+        valid_tcs = []
+        for tc in raw_tcs[:3]:
+            if not isinstance(tc, dict):
+                continue
+            fn = tc.get("function") or {}
+            name = fn.get("name")
+            if name not in LIVE_TOOL_NAMES:
+                continue
+            valid_tcs.append((tc.get("id") or f"call_{round_idx}_{len(valid_tcs)}", name, fn.get("arguments")))
+
+        if not valid_tcs or round_idx >= JARVIS_LIVE_TOOL_MAX_ROUNDS:
+            clean = sanitize_voice_reply(strip_reasoning(text))
+            if not clean:
+                raise UpstreamError(f"{backend} returned empty reply after live-tool loop")
+            return clean, routed_via, tools_used
+
+        # Record assistant tool_calls turn
+        if backend == "freellmapi":
+            work_msgs.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": cid,
+                        "type": "function",
+                        "function": {"name": nm, "arguments": args if isinstance(args, str) else json.dumps(args or {})},
+                    }
+                    for cid, nm, args in valid_tcs
+                ],
+            })
+        else:
+            work_msgs.append({
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"function": {"name": nm, "arguments": _args(args)}}
+                    for _, nm, args in valid_tcs
+                ],
+            })
+
+        # Execute allowed read-only tools concurrently
+        results = await asyncio.gather(*(execute_live_tool(nm, args) for _, nm, args in valid_tcs))
+        for (cid, nm, _), res_txt in zip(valid_tcs, results):
+            tools_used.append(nm)
+            if backend == "freellmapi":
+                work_msgs.append({"role": "tool", "tool_call_id": cid, "name": nm, "content": res_txt})
+            else:
+                work_msgs.append({"role": "tool", "content": res_txt})
+
+    raise UpstreamError(f"{backend} exceeded live tool rounds")
+
+
 # ---------------- main handler ----------------
 
 async def handle(request: Request, path: str):
@@ -478,11 +667,12 @@ async def handle(request: Request, path: str):
         body = json.loads(raw or b"{}")
     except ValueError:
         return JSONResponse({"error": {"message": "invalid JSON"}}, status_code=400)
-    res = await route_chat(body, path)
+    force_local = request.headers.get("x-jarvis-force-local", "").strip() in ("1", "true", "yes")
+    res = await route_chat(body, path, force_local=force_local)
     return render(res, "openai")
 
 
-async def route_chat(body, path: str, native=None):
+async def route_chat(body, path: str, native=None, force_local: bool = False):
     """Returns a dict: kind = json | raw | stream | error. native = original Ollama /api/chat payload (forwarded unchanged to local Ollama)."""
     t0 = time.monotonic()
     STATS["requests"] += 1
@@ -613,8 +803,9 @@ async def route_chat(body, path: str, native=None):
                     replaced += 1
             if not replaced:
                 msgs.insert(0, {"role": "system", "content": build_voice_system_prompt()})
+            clean_msgs = [m for m in msgs if isinstance(m, dict) and m.get("role") == "system"][:1] + sanitize_messages_for_cloud(msgs)
             body = dict(body)
-            body["messages"] = msgs
+            body["messages"] = clean_msgs
             entry["system_prompt_replaced"] = True
         if stream:
             resp, it, first, routed = await stream_free(path, body, ft)
@@ -660,20 +851,62 @@ async def route_chat(body, path: str, native=None):
         record(entry)
         return {"kind": "raw", "content": raw, "route": "local-ollama", "reason": reason}
 
-    # 0c) general non-private Jarvis chat -> FreeLLMAPI first (fast timeout), fallback to local Ollama
-    if jarvis_general_chat and not local_only and JARVIS_GENERAL_USE_FREELMAPI:
-        try:
-            return await serve_free("jarvis-general-ai", timeout=JARVIS_FREELMAPI_FAST_TIMEOUT_SEC)
-        except UpstreamError as e:
-            STATS["freellmapi_failures"] += 1
-            entry["attempts"].append(f"freellmapi-failed:{e}")
+    # 0c) General companion Jarvis chat with live read-only tools (BOTH FreeLLMAPI and local Ollama!)
+    if jarvis_general_chat and JARVIS_LIVE_TOOLS_ENABLED:
+        use_free_first = (not local_only) and (not force_local) and JARVIS_GENERAL_USE_FREELMAPI
+        if use_free_first:
             try:
-                return await serve_local(LOCAL_TIMEOUT_SEC, "jarvis-general-ai-fallback-local", "local")
-            except UpstreamError as e2:
-                entry.update(served_by="error", reason="all-failed", error=str(e2))
+                txt, routed, used = await run_live_tool_loop(
+                    "freellmapi", model, body.get("messages") or [], JARVIS_FREELMAPI_FAST_TIMEOUT_SEC, entry
+                )
+                entry.update(
+                    served_by="freellmapi",
+                    reason="jarvis-general-live-tools" if used else "jarvis-general-ai",
+                    routed_via=routed,
+                    live_tools=used,
+                    seconds=round(time.monotonic() - t0, 2),
+                )
                 record(entry)
-                return {"kind": "direct", "text": "Sorry, I had trouble answering that right now. Please try again in a moment.",
-                        "stream": stream, "route": "error-fallback", "reason": "jarvis-spoken-error-fallback"}
+                return {
+                    "kind": "direct",
+                    "text": txt,
+                    "stream": stream,
+                    "route": "freellmapi",
+                    "reason": entry["reason"],
+                    "routed_via": routed,
+                }
+            except UpstreamError as e:
+                STATS["freellmapi_failures"] += 1
+                entry["attempts"].append(f"freellmapi-failed:{e}")
+        # Local Ollama WITH live read-only internet tools (used when force_local, local_only, or FreeLLMAPI failed)
+        local_reason = (
+            "jarvis-local-live-tools"
+            if force_local
+            else (jarvis_reason or ("jarvis-general-fallback-local-tools" if use_free_first else "jarvis-local-live-tools"))
+        )
+        try:
+            txt, _, used = await run_live_tool_loop(
+                "local-ollama", model, body.get("messages") or [], LOCAL_TIMEOUT_SEC, entry
+            )
+            entry.update(
+                served_by="local-ollama",
+                reason=local_reason,
+                live_tools=used,
+                seconds=round(time.monotonic() - t0, 2),
+            )
+            record(entry)
+            return {
+                "kind": "direct",
+                "text": txt,
+                "stream": stream,
+                "route": "local-ollama",
+                "reason": local_reason,
+            }
+        except UpstreamError as e2:
+            entry.update(served_by="error", reason="all-failed", error=str(e2))
+            record(entry)
+            return {"kind": "direct", "text": "Sorry, I had trouble answering that right now. Please try again in a moment.",
+                    "stream": stream, "route": "error-fallback", "reason": "jarvis-spoken-error-fallback"}
 
     # 1) complex prompt -> FreeLLMAPI first
     if complex_ and not local_only:
@@ -803,7 +1036,9 @@ def openai_to_ollama(data, model):
     content = msg.get("content") or ""
     if isinstance(content, list):
         content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
-    if not content and isinstance(msg.get("reasoning"), str) and not msg.get("tool_calls"):
+    if is_jarvis_model(model):
+        content = sanitize_voice_reply(strip_reasoning(content))
+    elif not content and isinstance(msg.get("reasoning"), str) and not msg.get("tool_calls"):
         content = msg["reasoning"]
     usage = data.get("usage") or {}
     finish = ch.get("finish_reason") or "stop"
@@ -1008,7 +1243,8 @@ async def ollama_chat(request: Request):
     if isinstance(fmt, dict):
         # count schema size toward complexity
         pass
-    res = await route_chat(body, "/chat/completions", native=p)
+    force_local = request.headers.get("x-jarvis-force-local", "").strip() in ("1", "true", "yes")
+    res = await route_chat(body, "/chat/completions", native=p, force_local=force_local)
     return render(res, "ollama", model=p.get("model"))
 
 

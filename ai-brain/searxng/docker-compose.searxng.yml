@@ -1,0 +1,26 @@
+# Add this service to ~/ai-brain/docker-compose.yml (binds strictly to loopback 127.0.0.1:8894)
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: ai-brain-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8894:8080"
+    environment:
+      - TZ=America/Los_Angeles
+      - SEARXNG_BASE_URL=http://127.0.0.1:8894/
+    volumes:
+      - /mnt/ssd/ai-brain/searxng:/etc/searxng:rw
+    mem_limit: 384m
+    cpus: 0.5
+    cpu_shares: 256
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
