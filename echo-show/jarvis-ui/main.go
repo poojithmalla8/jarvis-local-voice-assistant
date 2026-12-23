@@ -63,6 +63,9 @@ type state struct {
 
 	bgPeriod string
 	wmBGSet  bool
+
+	// v0.5.0 in-place voice expressions (voice_turn.go)
+	vt voiceTurn
 }
 
 func newState() *state {
@@ -534,36 +537,6 @@ func (st *state) buildDashboardScene(now time.Time) addonapi.Block {
 	return addonapi.Canvas("bg", "saira", slots...)
 }
 
-func uploadTurnPack(ctx context.Context, c *addonapi.Client) error {
-	t0 := time.Now()
-	frames, pack, err := buildConceptBTurnPack()
-	if err != nil {
-		return err
-	}
-	renderDur := time.Since(t0)
-
-	totalPNG := 0
-	for _, f := range frames {
-		totalPNG += len(f.png)
-		if _, err := c.PutTurnFrame(ctx, f.name, f.png); err != nil {
-			return fmt.Errorf("put turn frame %s: %w", f.name, err)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(35 * time.Millisecond):
-		}
-	}
-
-	if err := c.SetTurnPack(ctx, pack); err != nil {
-		return fmt.Errorf("set turn pack: %w", err)
-	}
-	ramBytes := len(frames) * turnFrameSize * turnFrameSize * 4
-	log.Printf("uploaded Concept B turn pack: %d frames (%dx%d, over=%s, fps=%d, png=%d B, ram=%.2f MiB, render=%s)",
-		len(frames), turnFrameSize, turnFrameSize, pack.Over, turnPackFPS, totalPNG, float64(ramBytes)/(1024*1024), renderDur.Round(time.Millisecond))
-	return nil
-}
-
 func seedHA(ctx context.Context, c *addonapi.Client, st *state) {
 	refs := [][2]string{
 		{"sensor.san_jose_temperature", ""},
@@ -770,11 +743,23 @@ func run(ctx context.Context, sock string) error {
 		pushScene(true)
 	}
 
-	go func() {
-		if err := uploadTurnPack(ctx, c); err != nil {
-			log.Printf("uploadTurnPack error: %v", err)
+	// v0.5.0: no turn-pack upload. Drop the v0.4.0 Concept B pack (frees ~7.9 MiB of TECHO5 RAM)
+	// so TECHO5 draws only its own top cue band + captions over the live home-page robot.
+	if err := c.ClearTurnPack(ctx); err != nil {
+		log.Printf("ClearTurnPack: %v", err)
+	} else {
+		log.Printf("cleared old turn-style pack (in-place robot expressions via voice.events)")
+	}
+
+	voiceCh := c.WatchVoice()
+	if vs, err := c.VoiceStatus(ctx); err != nil {
+		log.Printf("VoiceStatus: %v", err)
+	} else {
+		log.Printf("voice.events watching (current phase: %s)", vs.State)
+		if isVoicePhaseActive(vs.State) {
+			st.onVoiceEvent(vs.State, time.Now())
 		}
-	}()
+	}
 
 	// Decoupled background vision-state poller so LAN HTTP latency never stalls animation ticks.
 	// Polls at ~12.5 Hz (80ms) while active, 4 Hz (250ms) when away, and 0.33 Hz (3s) when screen off.
@@ -850,7 +835,24 @@ func run(ctx context.Context, sock string) error {
 		case <-c.Done():
 			return c.Err()
 
+		case vev, ok := <-voiceCh:
+			if !ok {
+				return c.Err()
+			}
+			if st.onVoiceEvent(vev.State, time.Now()) {
+				log.Printf("voice phase: %s", vev.State)
+				if st.shouldAnimate() {
+					pushScene(true)
+				}
+			}
+
 		case <-animTicker.C:
+			st.mu.Lock()
+			vChanged := st.voiceTickLocked(time.Now())
+			st.mu.Unlock()
+			if vChanged && st.shouldAnimate() {
+				pushScene(true)
+			}
 			if !st.shouldAnimate() {
 				syncAwake(false)
 				continue
@@ -925,6 +927,9 @@ func run(ctx context.Context, sock string) error {
 
 func handleTouch(ctx context.Context, c *addonapi.Client, hc *http.Client, vBase string, st *state, id string) {
 	log.Printf("touch: %s", id)
+	st.mu.Lock()
+	st.noteVoiceTapLocked(time.Now())
+	st.mu.Unlock()
 	var err error
 	now := time.Now()
 	switch {

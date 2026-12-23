@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,51 +155,190 @@ func TestRenderRobotEyesAndSaveSamples(t *testing.T) {
 	}
 }
 
-
-func TestConceptBTurnPackValidAndWithinBudget(t *testing.T) {
-	t0 := time.Now()
-	frames, pack, err := buildConceptBTurnPack()
-	dur := time.Since(t0)
-	if err != nil {
-		t.Fatalf("buildConceptBTurnPack failed: %v", err)
-	}
-	if len(frames) != 36 {
-		t.Fatalf("expected 36 frames, got %d", len(frames))
-	}
-	if len(frames) > addonapi.MaxTurnFrames {
-		t.Fatalf("frame count %d exceeds MaxTurnFrames %d", len(frames), addonapi.MaxTurnFrames)
-	}
-	if pack.Over != addonapi.TurnOverCaptions {
-		t.Fatalf("expected default Over=%q, got %q", addonapi.TurnOverCaptions, pack.Over)
-	}
-	if pack.Place != addonapi.TurnAbove || pack.At != nil {
-		t.Fatalf("expected Place=above and At=nil for safe caption clearance, got Place=%q At=%+v", pack.Place, pack.At)
-	}
-	if err := addonapi.ValidTurnPack(&pack, nil); err != nil {
-		t.Fatalf("ValidTurnPack failed: %v", err)
-	}
-
-	totalPNG := 0
-	totalRAM := 0
-	for _, f := range frames {
-		w, h, err := addonapi.TurnFrameDimensions(f.png)
+func TestNoTurnPackUploadInSource(t *testing.T) {
+	// v0.5.0 renders Concept B poses on the live home-page robot; no turn pack is built or uploaded.
+	for _, f := range []string{"main.go", "robot_voice.go"} {
+		b, err := os.ReadFile(f)
 		if err != nil {
-			t.Fatalf("TurnFrameDimensions(%s): %v", f.name, err)
+			t.Fatal(err)
 		}
-		if w != turnFrameSize || h != turnFrameSize {
-			t.Fatalf("frame %s expected %dx%d, got %dx%d", f.name, turnFrameSize, turnFrameSize, w, h)
+		for _, bad := range []string{"PutTurnFrame", "SetTurnPack", "buildConceptBTurnPack", "uploadTurnPack"} {
+			if strings.Contains(string(b), bad) {
+				t.Fatalf("%s still references %s", f, bad)
+			}
 		}
-		if w > addonapi.MaxTurnFrameSide || h > addonapi.MaxTurnFrameSide {
-			t.Fatalf("frame %s exceeds MaxTurnFrameSide %d", f.name, addonapi.MaxTurnFrameSide)
-		}
-		totalPNG += len(f.png)
-		totalRAM += w * h * 4
 	}
-	if totalRAM > addonapi.MaxTurnBudget {
-		t.Fatalf("decoded RAM %d exceeds MaxTurnBudget %d", totalRAM, addonapi.MaxTurnBudget)
+	b, _ := os.ReadFile("main.go")
+	if !strings.Contains(string(b), "ClearTurnPack") || !strings.Contains(string(b), "WatchVoice()") {
+		t.Fatal("main.go must clear the old turn pack and watch voice.events")
 	}
-	t.Logf("Concept B pack OK: %d frames (%dx%d), png=%d B (%.1f KiB), decodedRAM=%.2f MiB / 12 MiB, render=%s",
-		len(frames), turnFrameSize, turnFrameSize, totalPNG, float64(totalPNG)/1024, float64(totalRAM)/(1024*1024), dur.Round(time.Millisecond))
+	m, _ := os.ReadFile("addon.json")
+	if !strings.Contains(string(m), `"voice.events"`) || !strings.Contains(string(m), `"version": "0.5.0"`) {
+		t.Fatal("addon.json must be 0.5.0 with voice.events")
+	}
+	if strings.Contains(string(m), "voice.transcripts") {
+		t.Fatal("voice.transcripts is not needed: TECHO5 draws captions itself")
+	}
+}
+
+func TestVoiceEventTransitions(t *testing.T) {
+	st := newState()
+	now := time.Now()
+	disp := func(at time.Time) VoiceState {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.voiceDisplayLocked(at)
+	}
+	if disp(now) != VoiceIdle {
+		t.Fatal("start idle")
+	}
+	st.onVoiceEvent(addonapi.VoiceListening, now)
+	if disp(now) != VoiceListening {
+		t.Fatalf("listening: got %s", disp(now))
+	}
+	if !st.isAnimActive(now, modeScreensaver) {
+		t.Fatal("isAnimActive must be true during listening (even with nobody in frame)")
+	}
+	if o := st.computeEyeOpts(now, modeScreensaver); o.Voice != VoiceListening || o.VoiceStyle != "expressive" {
+		t.Fatalf("home robot opts should carry Concept B listening pose, got %+v", o)
+	}
+	st.onVoiceEvent(addonapi.VoiceThinking, now.Add(2*time.Second))
+	if disp(now.Add(2*time.Second)) != VoiceThinking {
+		t.Fatal("thinking")
+	}
+	st.onVoiceEvent(addonapi.VoiceReplying, now.Add(4*time.Second))
+	if disp(now.Add(4*time.Second)) != VoiceSpeaking {
+		t.Fatal("replying -> speaking")
+	}
+	end := now.Add(9 * time.Second)
+	st.onVoiceEvent(addonapi.VoiceIdle, end)
+	if disp(end.Add(500*time.Millisecond)) != VoiceDone {
+		t.Fatal("expected brief done smile after reply")
+	}
+	if !st.isAnimActive(end.Add(500*time.Millisecond), modeScreensaver) {
+		t.Fatal("isAnimActive during done smile")
+	}
+	st.mu.Lock()
+	st.voiceTickLocked(end.Add(1300 * time.Millisecond))
+	st.mu.Unlock()
+	if disp(end.Add(1300*time.Millisecond)) != VoiceIdle {
+		t.Fatal("done smile should end after ~1.2 s")
+	}
+
+	// Cancelled while listening: straight back to idle, no done smile.
+	t2 := end.Add(5 * time.Second)
+	st.onVoiceEvent(addonapi.VoiceListening, t2)
+	st.onVoiceEvent(addonapi.VoiceIdle, t2.Add(time.Second))
+	if disp(t2.Add(time.Second)) != VoiceIdle {
+		t.Fatal("cancelled listening should return to idle")
+	}
+}
+
+func TestVoiceAutoSwitchAndRestore(t *testing.T) {
+	now := time.Now()
+
+	// From Dashboard -> robot home page -> back to Dashboard after done smile.
+	st := newState()
+	st.preferredMode = modeDashboard
+	st.lastDashboardTouch = now
+	st.onVoiceEvent(addonapi.VoiceListening, now)
+	if m := st.effectiveMode(now); m != modeScreensaver {
+		t.Fatalf("expected robot home page during turn, got %s", m)
+	}
+	st.onVoiceEvent(addonapi.VoiceThinking, now.Add(time.Second))
+	st.onVoiceEvent(addonapi.VoiceReplying, now.Add(2*time.Second))
+	end := now.Add(6 * time.Second)
+	st.onVoiceEvent(addonapi.VoiceIdle, end)
+	if m := st.effectiveMode(end.Add(300 * time.Millisecond)); m != modeScreensaver {
+		t.Fatalf("robot should stay through done smile, got %s", m)
+	}
+	st.mu.Lock()
+	st.voiceTickLocked(end.Add(1300 * time.Millisecond))
+	st.mu.Unlock()
+	if m := st.effectiveMode(end.Add(1300 * time.Millisecond)); m != modeDashboard {
+		t.Fatalf("expected Dashboard restored after turn, got %s", m)
+	}
+
+	// From Work Mode -> robot home page -> back to Work Mode.
+	st = newState()
+	st.workActive = true
+	st.onVoiceEvent(addonapi.VoiceListening, now)
+	if m := st.effectiveMode(now); m != modeScreensaver {
+		t.Fatalf("expected robot home page during turn from Work Mode, got %s", m)
+	}
+	st.onVoiceEvent(addonapi.VoiceIdle, now.Add(2*time.Second)) // cancelled: no smile
+	if m := st.effectiveMode(now.Add(2 * time.Second)); m != modeWork {
+		t.Fatalf("expected Work Mode restored, got %s", m)
+	}
+
+	// User taps Dashboard during the turn: respect the tap, stay on Dashboard afterwards.
+	st = newState()
+	st.onVoiceEvent(addonapi.VoiceListening, now) // woke on robot page
+	st.mu.Lock()
+	st.noteVoiceTapLocked(now.Add(time.Second))
+	st.preferredMode = modeDashboard
+	st.lastDashboardTouch = now.Add(time.Second)
+	st.mu.Unlock()
+	if m := st.effectiveMode(now.Add(time.Second)); m != modeDashboard {
+		t.Fatalf("a tap during the turn should show the tapped page right away, got %s", m)
+	}
+	st.onVoiceEvent(addonapi.VoiceReplying, now.Add(2*time.Second))
+	st.onVoiceEvent(addonapi.VoiceIdle, now.Add(3*time.Second))
+	st.mu.Lock()
+	st.voiceTickLocked(now.Add(5 * time.Second))
+	st.mu.Unlock()
+	if m := st.effectiveMode(now.Add(5 * time.Second)); m != modeDashboard {
+		t.Fatalf("tap should be respected after turn, got %s", m)
+	}
+
+	// Tap during a turn that began on Dashboard, choosing the robot page: stay on robot.
+	st = newState()
+	st.preferredMode = modeDashboard
+	st.lastDashboardTouch = now
+	st.onVoiceEvent(addonapi.VoiceListening, now)
+	st.mu.Lock()
+	st.noteVoiceTapLocked(now.Add(time.Second))
+	st.preferredMode = modeScreensaver
+	st.mu.Unlock()
+	st.onVoiceEvent(addonapi.VoiceReplying, now.Add(2*time.Second))
+	st.onVoiceEvent(addonapi.VoiceIdle, now.Add(3*time.Second))
+	st.mu.Lock()
+	st.voiceTickLocked(now.Add(5 * time.Second))
+	st.mu.Unlock()
+	if m := st.effectiveMode(now.Add(5 * time.Second)); m != modeScreensaver {
+		t.Fatalf("tap to robot should be respected, got %s", m)
+	}
+
+	// Already on robot page: stays there.
+	st = newState()
+	st.onVoiceEvent(addonapi.VoiceListening, now)
+	st.onVoiceEvent(addonapi.VoiceReplying, now.Add(time.Second))
+	st.onVoiceEvent(addonapi.VoiceIdle, now.Add(2*time.Second))
+	st.mu.Lock()
+	st.voiceTickLocked(now.Add(4 * time.Second))
+	st.mu.Unlock()
+	if m := st.effectiveMode(now.Add(4 * time.Second)); m != modeScreensaver {
+		t.Fatalf("robot page should stay, got %s", m)
+	}
+}
+
+func TestVoiceMoodRenderSpeed(t *testing.T) {
+	for _, v := range []VoiceState{VoiceIdle, VoiceListening, VoiceThinking, VoiceSpeaking, VoiceDone, VoiceFailed} {
+		opts := EyeOpts{Width: 480, Height: 240, GazeX: 0.3, GazeY: -0.1, Mood: MoodIdle, Phase: 0.8, Voice: v, VoiceStyle: "expressive", Loud: 0.35}
+		_, _ = RenderRobotEyesJPEG(opts)
+		t0 := time.Now()
+		const n = 20
+		for i := 0; i < n; i++ {
+			if b, err := RenderRobotEyesJPEG(opts); err != nil || len(b) < 1000 {
+				t.Fatalf("render %s failed: %v", v, err)
+			}
+		}
+		per := time.Since(t0) / n
+		t.Logf("RenderRobotEyesJPEG 480x240 voice=%-9q %s/frame (amd64)", v, per.Round(time.Microsecond))
+		if per > 60*time.Millisecond {
+			t.Fatalf("render %s too slow: %s", v, per)
+		}
+	}
 }
 
 func TestGazeInterpolationAndIdleThrottle(t *testing.T) {

@@ -364,6 +364,13 @@ func cachedBackgroundPix(w, h int) []byte {
 }
 
 // renderRobotInto draws the full-body cute animated Jarvis robot into dst (allocating if nil or mismatched).
+// voiceHomeScale / voiceHomeLift shrink and raise the live 480x240 home-page robot while it shows a
+// Concept B voice pose, keeping it above TECHO5's bottom caption strip.
+const (
+	voiceHomeScale = 0.80
+	voiceHomeLift  = 0.075
+)
+
 func renderRobotInto(dst *image.RGBA, opts EyeOpts) *image.RGBA {
 	w, h := opts.Width, opts.Height
 	if w <= 0 {
@@ -395,6 +402,12 @@ func renderRobotInto(dst *image.RGBA, opts EyeOpts) *image.RGBA {
 	if opts.TransparentBG && w == h {
 		s = (float64(h) / 240.0) * 0.86
 		yOff = float64(h) * 0.09
+	} else if vp0 := opts.Voice; (vp0 != VoiceNone && vp0 != VoiceIdle) && w == 2*h {
+		// Live home-page robot (480x240) during a voice turn: TECHO5 lays its spoken captions over
+		// the foot of the page (2 lines start at ~80% of the height). Draw the same Concept B robot a
+		// little smaller and higher so its feet, hands and floor shadow stay clear of the captions.
+		s = (float64(h) / 240.0) * voiceHomeScale
+		yOff = -float64(h) * voiceHomeLift
 	}
 
 	vp := voicePoseFor(opts, s)

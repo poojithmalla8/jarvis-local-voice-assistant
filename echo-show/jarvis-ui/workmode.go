@@ -145,6 +145,9 @@ func (st *state) effectiveMode(now time.Time) uiMode {
 }
 
 func (st *state) effectiveModeLocked(now time.Time) uiMode {
+	if st.voiceForcesRobotLocked(now) {
+		return modeScreensaver
+	}
 	if st.workActive || st.vision.Mode == "work" || st.vision.Mode == "break" || st.vision.Mode == "forfeit_feedback" {
 		return modeWork
 	}
@@ -204,6 +207,22 @@ func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
 	}
 
 	mood := MoodIdle
+	if m == modeScreensaver {
+		if v := st.voiceDisplayLocked(now); v != VoiceIdle {
+			return EyeOpts{
+				Width:      480,
+				Height:     240,
+				GazeX:      gx,
+				GazeY:      gy,
+				Blink:      blink,
+				Mood:       mood,
+				Phase:      phase,
+				Voice:      v,
+				VoiceStyle: "expressive",
+				Loud:       0.35,
+			}
+		}
+	}
 	if m == modeWork {
 		switch st.vision.Mode {
 		case "break":
@@ -442,6 +461,9 @@ func (st *state) isAnimActive(now time.Time, m uiMode) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if m == modeWork || st.vision.PersonPresent || st.vision.WaveDetected {
+		return true
+	}
+	if st.voiceBusyLocked(now) {
 		return true
 	}
 	if !st.blinkUntil.IsZero() && now.Before(st.blinkUntil) {
