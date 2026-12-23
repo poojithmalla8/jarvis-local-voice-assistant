@@ -153,3 +153,98 @@ func TestRenderRobotEyesAndSaveSamples(t *testing.T) {
 		t.Fatalf("RenderWorkModeBG failed: len=%d err=%v", len(bg), err)
 	}
 }
+
+
+func TestConceptBTurnPackValidAndWithinBudget(t *testing.T) {
+	t0 := time.Now()
+	frames, pack, err := buildConceptBTurnPack()
+	dur := time.Since(t0)
+	if err != nil {
+		t.Fatalf("buildConceptBTurnPack failed: %v", err)
+	}
+	if len(frames) != 36 {
+		t.Fatalf("expected 36 frames, got %d", len(frames))
+	}
+	if len(frames) > addonapi.MaxTurnFrames {
+		t.Fatalf("frame count %d exceeds MaxTurnFrames %d", len(frames), addonapi.MaxTurnFrames)
+	}
+	if pack.Over != addonapi.TurnOverCaptions {
+		t.Fatalf("expected default Over=%q, got %q", addonapi.TurnOverCaptions, pack.Over)
+	}
+	if pack.Place != addonapi.TurnAbove || pack.At != nil {
+		t.Fatalf("expected Place=above and At=nil for safe caption clearance, got Place=%q At=%+v", pack.Place, pack.At)
+	}
+	if err := addonapi.ValidTurnPack(&pack, nil); err != nil {
+		t.Fatalf("ValidTurnPack failed: %v", err)
+	}
+
+	totalPNG := 0
+	totalRAM := 0
+	for _, f := range frames {
+		w, h, err := addonapi.TurnFrameDimensions(f.png)
+		if err != nil {
+			t.Fatalf("TurnFrameDimensions(%s): %v", f.name, err)
+		}
+		if w != turnFrameSize || h != turnFrameSize {
+			t.Fatalf("frame %s expected %dx%d, got %dx%d", f.name, turnFrameSize, turnFrameSize, w, h)
+		}
+		if w > addonapi.MaxTurnFrameSide || h > addonapi.MaxTurnFrameSide {
+			t.Fatalf("frame %s exceeds MaxTurnFrameSide %d", f.name, addonapi.MaxTurnFrameSide)
+		}
+		totalPNG += len(f.png)
+		totalRAM += w * h * 4
+	}
+	if totalRAM > addonapi.MaxTurnBudget {
+		t.Fatalf("decoded RAM %d exceeds MaxTurnBudget %d", totalRAM, addonapi.MaxTurnBudget)
+	}
+	t.Logf("Concept B pack OK: %d frames (%dx%d), png=%d B (%.1f KiB), decodedRAM=%.2f MiB / 12 MiB, render=%s",
+		len(frames), turnFrameSize, turnFrameSize, totalPNG, float64(totalPNG)/1024, float64(totalRAM)/(1024*1024), dur.Round(time.Millisecond))
+}
+
+func TestGazeInterpolationAndIdleThrottle(t *testing.T) {
+	st := newState()
+	now := time.Now()
+
+	// Away & centered -> not active (idle 2.5 Hz throttle)
+	st.vision = VisionState{PersonPresent: false, GazeX: 0, GazeY: 0}
+	if st.isAnimActive(now, modeScreensaver) {
+		t.Fatal("expected isAnimActive=false when away and centered")
+	}
+
+	// Person appears at GazeX=0.8 -> active (10 Hz) and smoothly converges
+	st.vision = VisionState{PersonPresent: true, GazeX: 0.8, GazeY: -0.4}
+	if !st.isAnimActive(now, modeScreensaver) {
+		t.Fatal("expected isAnimActive=true when person is present")
+	}
+	sig1 := st.sceneSignature(now, modeScreensaver)
+	o1 := st.computeEyeOpts(now, modeScreensaver)
+	o2 := st.computeEyeOpts(now.Add(100*time.Millisecond), modeScreensaver)
+	o3 := st.computeEyeOpts(now.Add(200*time.Millisecond), modeScreensaver)
+	if !(o1.GazeX > 0.3 && o1.GazeX < o2.GazeX && o2.GazeX < o3.GazeX && o3.GazeX <= 0.8) {
+		t.Fatalf("expected smooth monotonic gaze convergence toward 0.8, got %.3f -> %.3f -> %.3f", o1.GazeX, o2.GazeX, o3.GazeX)
+	}
+	// Scene signature must stay unchanged when only gaze moves (PutImage-only fast path)
+	sig2 := st.sceneSignature(now.Add(200*time.Millisecond), modeScreensaver)
+	if sig1 != sig2 {
+		t.Fatalf("expected stable sceneSignature during pure gaze motion, got %q vs %q", sig1, sig2)
+	}
+}
+
+func TestRenderRobotEyesJPEGPerformance(t *testing.T) {
+	opts := EyeOpts{Width: 480, Height: 240, GazeX: 0.35, GazeY: -0.1, Mood: MoodIdle, Phase: 1.2}
+	// warmup background cache
+	b, err := RenderRobotEyesJPEG(opts)
+	if err != nil || len(b) < 500 {
+		t.Fatalf("RenderRobotEyesJPEG failed: len=%d err=%v", len(b), err)
+	}
+	t0 := time.Now()
+	const N = 30
+	for i := 0; i < N; i++ {
+		opts.Phase += 0.1
+		if _, err := RenderRobotEyesJPEG(opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	avg := time.Since(t0) / N
+	t.Logf("RenderRobotEyesJPEG avg=%s (%.1f max FPS on host), jpeg=%d B", avg, float64(time.Second)/float64(avg), len(b))
+}

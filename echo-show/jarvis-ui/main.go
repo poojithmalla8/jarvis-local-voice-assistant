@@ -57,6 +57,9 @@ type state struct {
 	lastBlinkSeq       int
 	nextAutoBlink      time.Time
 	prevVisionMode     string
+	dispGazeX          float64
+	dispGazeY          float64
+	lastSceneSig       string
 
 	bgPeriod string
 	wmBGSet  bool
@@ -532,80 +535,33 @@ func (st *state) buildDashboardScene(now time.Time) addonapi.Block {
 }
 
 func uploadTurnPack(ctx context.Context, c *addonapi.Client) error {
-	frames := []struct {
-		name string
-		file string
-	}{
-		{"wave_listen_0", "assets/wave_listen_0.png"},
-		{"wave_listen_1", "assets/wave_listen_1.png"},
-		{"wave_listen_2", "assets/wave_listen_2.png"},
-		{"wave_listen_3", "assets/wave_listen_3.png"},
-		{"wave_listen_4", "assets/wave_listen_4.png"},
-		{"wave_listen_5", "assets/wave_listen_5.png"},
-		{"wave_loud_0", "assets/wave_loud_0.png"},
-		{"wave_loud_1", "assets/wave_loud_1.png"},
-		{"wave_loud_2", "assets/wave_loud_2.png"},
-		{"wave_loud_3", "assets/wave_loud_3.png"},
-		{"wave_think_0", "assets/wave_think_0.png"},
-		{"wave_think_1", "assets/wave_think_1.png"},
-		{"wave_think_2", "assets/wave_think_2.png"},
-		{"wave_think_3", "assets/wave_think_3.png"},
-		{"wave_think_4", "assets/wave_think_4.png"},
-		{"wave_think_5", "assets/wave_think_5.png"},
-		{"wave_reply_0", "assets/wave_reply_0.png"},
-		{"wave_reply_1", "assets/wave_reply_1.png"},
-		{"wave_reply_2", "assets/wave_reply_2.png"},
-		{"wave_reply_3", "assets/wave_reply_3.png"},
-		{"wave_reply_4", "assets/wave_reply_4.png"},
-		{"wave_reply_5", "assets/wave_reply_5.png"},
-		{"wave_done_0", "assets/wave_done_0.png"},
-		{"wave_fail_0", "assets/wave_fail_0.png"},
+	t0 := time.Now()
+	frames, pack, err := buildConceptBTurnPack()
+	if err != nil {
+		return err
 	}
+	renderDur := time.Since(t0)
 
+	totalPNG := 0
 	for _, f := range frames {
-		b, err := assets.ReadFile(f.file)
-		if err != nil {
-			return err
-		}
-		if _, err := c.PutTurnFrame(ctx, f.name, b); err != nil {
+		totalPNG += len(f.png)
+		if _, err := c.PutTurnFrame(ctx, f.name, f.png); err != nil {
 			return fmt.Errorf("put turn frame %s: %w", f.name, err)
 		}
-		time.Sleep(110 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(35 * time.Millisecond):
+		}
 	}
 
-	shade := 0.45
-	pack := addonapi.TurnPack{
-		Place: "above",
-		Over:  "captions",
-		Shade: &shade,
-		At:    &addonapi.TurnAt{X: 0.5, Y: 0.91, Size: 0.62},
-		Phases: map[string]addonapi.TurnPhase{
-			"listening": {
-				Frames: []string{"wave_listen_0", "wave_listen_1", "wave_listen_2", "wave_listen_3", "wave_listen_4", "wave_listen_5"},
-				FPS:    10,
-				Loud:   []string{"wave_loud_0", "wave_loud_1", "wave_loud_2", "wave_loud_3"},
-			},
-			"thinking": {
-				Frames: []string{"wave_think_0", "wave_think_1", "wave_think_2", "wave_think_3", "wave_think_4", "wave_think_5"},
-				FPS:    12,
-			},
-			"replying": {
-				Frames: []string{"wave_reply_0", "wave_reply_1", "wave_reply_2", "wave_reply_3", "wave_reply_4", "wave_reply_5"},
-				FPS:    10,
-				Loud:   []string{"wave_loud_0", "wave_loud_1", "wave_loud_2", "wave_loud_3"},
-			},
-			"done": {
-				Frames: []string{"wave_done_0"},
-				FPS:    2,
-				Once:   true,
-			},
-			"failed": {
-				Frames: []string{"wave_fail_0"},
-				FPS:    2,
-			},
-		},
+	if err := c.SetTurnPack(ctx, pack); err != nil {
+		return fmt.Errorf("set turn pack: %w", err)
 	}
-	return c.SetTurnPack(ctx, pack)
+	ramBytes := len(frames) * turnFrameSize * turnFrameSize * 4
+	log.Printf("uploaded Concept B turn pack: %d frames (%dx%d, over=%s, fps=%d, png=%d B, ram=%.2f MiB, render=%s)",
+		len(frames), turnFrameSize, turnFrameSize, pack.Over, turnPackFPS, totalPNG, float64(ramBytes)/(1024*1024), renderDur.Round(time.Millisecond))
+	return nil
 }
 
 func seedHA(ctx context.Context, c *addonapi.Client, st *state) {
@@ -686,7 +642,7 @@ func run(ctx context.Context, sock string) error {
 	st := newState()
 	screenCh := c.WatchScreen()
 	vBase := visionBaseURL()
-	hc := &http.Client{Timeout: 1200 * time.Millisecond}
+	hc := newVisionHTTPClient()
 
 	seedHA(ctx, c, st)
 
@@ -764,7 +720,7 @@ func run(ctx context.Context, sock string) error {
 	}
 	defer syncAwake(false)
 
-	pushScene := func() {
+	pushScene := func(forceScene bool) {
 		if !st.shouldAnimate() {
 			syncAwake(false)
 			return
@@ -793,15 +749,25 @@ func run(ctx context.Context, sock string) error {
 			}
 		}
 
-		scene := st.buildScene(now)
-		if err := c.SetScene(ctx, addonapi.OnPage, scene); err != nil {
-			log.Printf("SetScene error: %v", err)
+		sig := st.sceneSignature(now, mode)
+		st.mu.Lock()
+		needScene := forceScene || st.lastSceneSig != sig
+		st.mu.Unlock()
+		if needScene {
+			scene := st.buildScene(now)
+			if err := c.SetScene(ctx, addonapi.OnPage, scene); err != nil {
+				log.Printf("SetScene error: %v", err)
+			} else {
+				st.mu.Lock()
+				st.lastSceneSig = sig
+				st.mu.Unlock()
+			}
 		}
 	}
 
 	// Only push initial scene if Echo Show screen is already on!
 	if st.shouldAnimate() {
-		pushScene()
+		pushScene(true)
 	}
 
 	go func() {
@@ -810,9 +776,61 @@ func run(ctx context.Context, sock string) error {
 		}
 	}()
 
-	// Vision state + robot eye animation ticker (~6 Hz when screen is on, paused when off)
-	animTicker := time.NewTicker(200 * time.Millisecond)
+	// Decoupled background vision-state poller so LAN HTTP latency never stalls animation ticks.
+	// Polls at ~12.5 Hz (80ms) while active, 4 Hz (250ms) when away, and 0.33 Hz (3s) when screen off.
+	go func() {
+		for {
+			var wait time.Duration
+			if !st.shouldAnimate() {
+				wait = 3 * time.Second
+			} else if st.isAnimActive(time.Now(), st.effectiveMode(time.Now())) {
+				wait = 80 * time.Millisecond
+			} else {
+				wait = 250 * time.Millisecond
+			}
+
+			vs, err := fetchVisionState(ctx, hc, vBase)
+			if err == nil {
+				now := time.Now()
+				playDone := false
+				st.mu.Lock()
+				if !st.screenOn && vs.ScreenOn {
+					st.screenOn = true
+					st.lastSceneSig = ""
+				}
+				if st.prevVisionMode == "work" && vs.Mode == "break" {
+					playDone = true
+				}
+				st.prevVisionMode = vs.Mode
+				st.vision = vs
+				if !vs.ScreenOn && vs.Mode == "idle" {
+					st.screenOn = false
+				}
+				if vs.BlinkSeq > st.lastBlinkSeq {
+					st.lastBlinkSeq = vs.BlinkSeq
+					st.blinkUntil = now.Add(220 * time.Millisecond)
+				}
+				st.mu.Unlock()
+				if playDone {
+					_ = c.PlaySound(ctx, "done")
+				}
+			}
+
+			select {
+			case <-ctx.Done():
+				return
+			case <-c.Done():
+				return
+			case <-time.After(wait):
+			}
+		}
+	}()
+
+	// Adaptive robot animation ticker: 10 Hz (100ms, matching TECHO5 SceneUpdatesPerSecond=10)
+	// when active, throttled to 2.5 Hz (400ms) when away & centered to keep ARM CPU cool.
+	animTicker := time.NewTicker(100 * time.Millisecond)
 	defer animTicker.Stop()
+	idleTicks := 0
 
 	// Webcam preview ticker (~2.5 Hz ONLY during Work Mode while screen is on)
 	previewTicker := time.NewTicker(400 * time.Millisecond)
@@ -835,49 +853,26 @@ func run(ctx context.Context, sock string) error {
 		case <-animTicker.C:
 			if !st.shouldAnimate() {
 				syncAwake(false)
-				// Slow heartbeat to detect screen turning back on via vision service
-				if time.Now().Unix()%3 == 0 {
-					if vs, err := fetchVisionState(ctx, hc, vBase); err == nil && vs.ScreenOn {
-						st.mu.Lock()
-						st.screenOn = true
-						st.vision = vs
-						st.mu.Unlock()
-						pushScene()
-					}
-				}
 				continue
 			}
 			now := time.Now()
-			vs, err := fetchVisionState(ctx, hc, vBase)
-			playDone := false
 			st.mu.Lock()
-			if err == nil {
-				if st.prevVisionMode == "work" && vs.Mode == "break" {
-					playDone = true
-				}
-				st.prevVisionMode = vs.Mode
-				st.vision = vs
-				if !vs.ScreenOn && vs.Mode == "idle" {
-					st.screenOn = false
-				}
-				if vs.BlinkSeq > st.lastBlinkSeq {
-					st.lastBlinkSeq = vs.BlinkSeq
-					st.blinkUntil = now.Add(220 * time.Millisecond)
-				}
-			}
 			if now.After(st.nextAutoBlink) {
 				st.blinkUntil = now.Add(220 * time.Millisecond)
 				st.nextAutoBlink = now.Add(4200 * time.Millisecond)
 			}
 			st.mu.Unlock()
 
-			if playDone {
-				_ = c.PlaySound(ctx, "done")
-			}
-
 			mode := st.effectiveMode(now)
 			if mode == modeScreensaver || mode == modeWork {
-				pushScene()
+				if !st.isAnimActive(now, mode) {
+					idleTicks++
+					if idleTicks < 4 {
+						continue
+					}
+				}
+				idleTicks = 0
+				pushScene(false)
 			}
 
 		case <-previewTicker.C:
@@ -890,14 +885,14 @@ func run(ctx context.Context, sock string) error {
 
 		case <-clockTicker.C:
 			if st.shouldAnimate() {
-				pushScene()
+				pushScene(false)
 			}
 
 		case <-debounce.C:
 			if dirty {
 				dirty = false
 				if st.shouldAnimate() {
-					pushScene()
+					pushScene(true)
 				} else {
 					syncAwake(false)
 				}

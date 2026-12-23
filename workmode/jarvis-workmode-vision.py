@@ -56,6 +56,8 @@ YUNET_H = 180
 PREVIEW_W = 280
 PREVIEW_H = 168
 TARGET_FPS = float(os.environ.get("WORKMODE_FPS", "15.0"))
+# Request 30 FPS from the UVC webcam so dark-room auto-exposure halving yields ~15 FPS instead of 7.5 FPS.
+CAMERA_FPS = int(os.environ.get("WORKMODE_CAMERA_FPS", "30"))
 # Wave-back recede timing: hold is refreshed only while the hand keeps oscillating, so the robot
 # lowers its arm ~0.6-0.8 s after the user stops waving / lowers their hand.
 WAVE_HOLD_S = float(os.environ.get("WORKMODE_WAVE_HOLD_S", "0.8"))
@@ -539,6 +541,7 @@ class VisionTracker:
         self.preview_jpg: bytes = make_placeholder_jpeg("CAMERA STANDBY")
 
         self._prev_gray: np.ndarray | None = None
+        self._prev_blur: np.ndarray | None = None
         self._last_seen_mono: float = 0.0
         self._motion_streak: int = 0
         self._prev_eyes_open: bool = True
@@ -569,12 +572,14 @@ class VisionTracker:
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAPTURE_W)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAPTURE_H)
-        cap.set(cv2.CAP_PROP_FPS, 15)
+        cap.set(cv2.CAP_PROP_FPS, CAMERA_FPS)
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self._cap = cap
         self._prev_gray = None
+        self._prev_blur = None
         self._motion_streak = 0
-        LOG.info("opened camera %s (%dx%d)", CAMERA_DEVICE, CAPTURE_W, CAPTURE_H)
+        got_fps = cap.get(cv2.CAP_PROP_FPS)
+        LOG.info("opened camera %s (%dx%d, req_fps=%d, got_fps=%.1f)", CAMERA_DEVICE, CAPTURE_W, CAPTURE_H, CAMERA_FPS, got_fps)
         return True
 
     def _close_camera(self) -> None:
@@ -585,13 +590,14 @@ class VisionTracker:
                 pass
             self._cap = None
             self._prev_gray = None
+            self._prev_blur = None
             self._motion_streak = 0
             LOG.info("released camera %s (screen off / standby)", CAMERA_DEVICE)
 
     def process_frame(self, frame: np.ndarray, now_mono: float) -> None:
         small = cv2.resize(frame, (PROC_W, PROC_H), interpolation=cv2.INTER_AREA)
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-        gray_eq = cv2.equalizeHist(gray)
+        gray_eq: np.ndarray | None = None
 
         box: tuple[int, int, int, int] | None = None
         kind = "none"
@@ -632,6 +638,7 @@ class VisionTracker:
 
         # 2. Fallback: Haar frontal/profile if YuNet unavailable or missed
         if box is None and self.yunet is None:
+            gray_eq = cv2.equalizeHist(gray)
             faces = self.face_frontal.detectMultiScale(gray_eq, scaleFactor=1.15, minNeighbors=4, minSize=(36, 36))
             if len(faces) > 0:
                 x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
@@ -649,7 +656,8 @@ class VisionTracker:
         # 3. Sustained-motion fallback ONLY when >= 2 consecutive frames have real body motion
         if box is None and self._prev_gray is not None:
             blur_cur = cv2.GaussianBlur(gray, (15, 15), 0)
-            blur_prev = cv2.GaussianBlur(self._prev_gray, (15, 15), 0)
+            blur_prev = self._prev_blur if self._prev_blur is not None else cv2.GaussianBlur(self._prev_gray, (15, 15), 0)
+            self._prev_blur = blur_cur
             diff = cv2.absdiff(blur_cur, blur_prev)
             _, thresh = cv2.threshold(diff, 26, 255, cv2.THRESH_BINARY)
             thresh = cv2.dilate(thresh, None, iterations=2)
@@ -666,6 +674,7 @@ class VisionTracker:
                 self._motion_streak = 0
         elif box is not None:
             self._motion_streak = 0
+            self._prev_blur = None
 
         # 4. Local Wave Detection (uses previous gray frame before overwriting)
         wave_active = False
@@ -693,14 +702,17 @@ class VisionTracker:
             self._last_seen_mono = now_mono
 
             if kind == "frontal":
-                roi = gray_eq[y : y + max(1, int(h * 0.6)), x : x + w]
-                if (self._frame_idx & 1) == 0 and roi.size > 0 and w >= 50:
-                    eyes = self.eye_cascade.detectMultiScale(roi, scaleFactor=1.15, minNeighbors=3, minSize=(12, 10))
-                    eyes_open = len(eyes) >= 1
-                    if self._prev_eyes_open and not eyes_open and (now_mono - self._last_blink_mono) > 0.65:
-                        new_blink = True
-                        self._last_blink_mono = now_mono
-                    self._prev_eyes_open = eyes_open
+                if (self._frame_idx & 1) == 0 and w >= 50:
+                    if gray_eq is None:
+                        gray_eq = cv2.equalizeHist(gray)
+                    roi = gray_eq[y : y + max(1, int(h * 0.6)), x : x + w]
+                    if roi.size > 0:
+                        eyes = self.eye_cascade.detectMultiScale(roi, scaleFactor=1.15, minNeighbors=3, minSize=(12, 10))
+                        eyes_open = len(eyes) >= 1
+                        if self._prev_eyes_open and not eyes_open and (now_mono - self._last_blink_mono) > 0.65:
+                            new_blink = True
+                            self._last_blink_mono = now_mono
+                        self._prev_eyes_open = eyes_open
                 focus = "FOCUSED" if (not turned_away and abs(raw_x) < 0.78) else "LOOKING_AWAY"
             elif kind == "profile":
                 focus = "LOOKING_AWAY"

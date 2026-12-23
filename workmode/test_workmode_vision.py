@@ -239,10 +239,24 @@ def test_wave_recede_timing_after_hand_lowered():
         out, _ = _run_segments(fps, [(3.0, lambda t: (330, 125 + 28 * math.sin(2 * math.pi * 2.5 * t), 16)), (1.0, _no_hand)])
         assert not any(w for _, w, _ in out), f"fps{fps}: vertical oscillation false-triggered wave"
 
+
+def test_camera_fps_config_and_blur_cache():
+    assert wm.CAMERA_FPS >= 30, f"expected CAMERA_FPS>=30 to prevent dark-room 7.5 FPS drop, got {wm.CAMERA_FPS}"
+    with tempfile.TemporaryDirectory() as td:
+        eng = wm.WorkModeEngine(Path(td) / "stats.json", ha=None)
+        tr = wm.VisionTracker(eng, ha=None)
+        f1 = np.zeros((360, 640, 3), dtype=np.uint8)
+        f2 = np.zeros((360, 640, 3), dtype=np.uint8)
+        tr.process_frame(f1, 10.0)
+        assert tr._prev_blur is None
+        tr.process_frame(f2, 10.07)
+        assert tr._prev_blur is not None, "expected _prev_blur to be cached on motion-fallback frame"
+
 if __name__ == "__main__":
     test_engine_lifecycle_and_midnight_rollover()
     test_motion_tracking_and_preview()
     test_ip_allowlist()
     test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion()
     test_wave_recede_timing_after_hand_lowered()
+    test_camera_fps_config_and_blur_cache()
     print("ALL PYTHON WORKMODE VISION TESTS PASSED")

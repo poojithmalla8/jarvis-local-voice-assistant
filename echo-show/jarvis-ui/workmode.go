@@ -48,11 +48,26 @@ type VisionState struct {
 	LastEvent         string  `json:"last_event"`
 }
 
+// defaultVisionURL can be overridden at build time via -ldflags "-X main.defaultVisionURL=http://<host>:8786".
+var defaultVisionURL = "http://192.168.1.10:8786"
+
 func visionBaseURL() string {
 	if u := strings.TrimSpace(os.Getenv("JARVIS_VISION_URL")); u != "" {
 		return strings.TrimRight(u, "/")
 	}
-	return "http://192.168.1.10:8786"
+	return strings.TrimRight(defaultVisionURL, "/")
+}
+
+func newVisionHTTPClient() *http.Client {
+	tr := &http.Transport{
+		MaxIdleConns:        4,
+		MaxIdleConnsPerHost: 2,
+		IdleConnTimeout:     60 * time.Second,
+	}
+	return &http.Client{
+		Transport: tr,
+		Timeout:   800 * time.Millisecond,
+	}
 }
 
 func fetchVisionState(ctx context.Context, hc *http.Client, base string) (VisionState, error) {
@@ -158,12 +173,23 @@ func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
 	defer st.mu.Unlock()
 
 	phase := float64(now.UnixMilli()) / 1000.0
-	gx, gy := st.vision.GazeX, st.vision.GazeY
+	targetX, targetY := st.vision.GazeX, st.vision.GazeY
 	if !st.vision.PersonPresent {
 		// Calmly centered when nobody is in frame (NO erratic random wandering)
-		gx = 0
-		gy = 0
+		targetX = 0
+		targetY = 0
 	}
+	// Smooth Go-side interpolation at 10 Hz so eye & head motion glides cleanly between vision polls.
+	const gazeLerp = 0.58
+	st.dispGazeX += (targetX - st.dispGazeX) * gazeLerp
+	st.dispGazeY += (targetY - st.dispGazeY) * gazeLerp
+	if math.Abs(targetX-st.dispGazeX) < 0.004 {
+		st.dispGazeX = targetX
+	}
+	if math.Abs(targetY-st.dispGazeY) < 0.004 {
+		st.dispGazeY = targetY
+	}
+	gx, gy := st.dispGazeX, st.dispGazeY
 	waving := st.vision.WaveDetected
 	waveSide := st.vision.WaveSide
 	if waveSide != "left" && waveSide != "right" {
@@ -408,4 +434,41 @@ func (st *state) buildWorkModeScene(now time.Time) addonapi.Block {
 	}
 
 	return addonapi.Canvas("wm_bg", "saira", slots...)
+}
+
+// isAnimActive reports whether the robot needs full 10 Hz updates (person present, waving,
+// blinking, gaze still settling, or Work Mode active) vs calm 2.5 Hz away breathing.
+func (st *state) isAnimActive(now time.Time, m uiMode) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if m == modeWork || st.vision.PersonPresent || st.vision.WaveDetected {
+		return true
+	}
+	if !st.blinkUntil.IsZero() && now.Before(st.blinkUntil) {
+		return true
+	}
+	if math.Abs(st.dispGazeX) >= 0.005 || math.Abs(st.dispGazeY) >= 0.005 {
+		return true
+	}
+	return false
+}
+
+// sceneSignature captures the non-image Canvas text/layout fields so PutImage frames can
+// skip redundant SetScene RPCs when only the robot image pixels changed.
+func (st *state) sceneSignature(now time.Time, m uiMode) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	minStr := now.Format("15:04")
+	switch m {
+	case modeScreensaver:
+		forfeits := max(st.forfeitsToday, st.vision.ForfeitsToday)
+		completed := max(st.completedToday, st.vision.CompletedToday)
+		return fmt.Sprintf("ss|%s|%d|%d", minStr, forfeits, completed)
+	case modeWork:
+		forfeits := max(st.forfeitsToday, st.vision.ForfeitsToday)
+		completed := max(st.completedToday, st.vision.CompletedToday)
+		return fmt.Sprintf("wm|%s|%s|%s|%d|%d|%d|%d", minStr, st.vision.Mode, st.vision.FocusState, st.vision.RemainingS, st.vision.BreakRemainingS, forfeits, completed)
+	default:
+		return fmt.Sprintf("db|%s|%s|%s|%d|%d|%d|%t|%t", minStr, st.temp, st.condition, st.steps, st.calories, st.todoCount, st.lightsOn, st.alarmRinging)
+	}
 }
