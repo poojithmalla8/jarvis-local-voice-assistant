@@ -72,7 +72,7 @@ _CORE_HA_TOOLS = {
 }
 
 _FILLER_ONLY_RE = re.compile(
-    r"^(?:(?:hey\s+)?jarvis[\s,.!?]*)?(?:uh+|um+|uhh+|umm+|hmm+|hm+|ah+|er+|erm+|oh+|okay|ok|well|so|like|yeah|yep|nope|huh|what|sorry|never\s*mind|nothing)[\s,.!?]*(?:(?:uh+|um+|okay|ok|hmm+|well|so|like|yeah)[\s,.!?]*)*$",
+    r"^(?:(?:hey\s+)?jarvis[\s,.!?]*)?(?:uh+|um+|uhh+|umm+|hmm+|hm+|ah+|er+|erm+|oh+|okay|ok|well|so|like|yeah|yep|nope|huh|what|sorry|never\s*mind|nothing|(?:okay[\s,]+|ok[\s,]+)?one\s+last\s+time|(?:thank\s+you|thanks)\s+for\s+watching)[\s,.!?]*(?:(?:uh+|um+|okay|ok|hmm+|well|so|like|yeah)[\s,.!?]*)*$",
     re.IGNORECASE,
 )
 

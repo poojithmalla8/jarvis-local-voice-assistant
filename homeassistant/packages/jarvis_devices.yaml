@@ -1386,9 +1386,9 @@ intent_script:
     speech:
       text: "Fan off."
   JarvisFanSpeed:
-    variables:
-      fan_pct: "{{ (fan_speed | int(3)) * 20 }}"
     action:
+      - variables:
+          fan_pct: "{{ (fan_speed | int(3)) * 20 }}"
       - action: fan.set_percentage
         target:
           entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
@@ -1403,18 +1403,24 @@ intent_script:
             {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
             {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
           fan_new: "{{ [5, (fan_cur | int(0)) + 1] | min }}"
-      - condition: template
-        value_template: "{{ (fan_new | int) != (fan_cur | int) }}"
-      - action: fan.set_percentage
-        target:
-          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
-        data:
-          percentage: "{{ (fan_new | int) * 20 }}"
+      - variables:
+          fan_reply: >-
+            {% if (fan_cur | int) >= 5 %}Fan already at maximum speed 5.
+            {% elif (fan_cur | int) == 0 %}Fan on at speed 1.
+            {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+      - if:
+          - condition: template
+            value_template: "{{ (fan_new | int) != (fan_cur | int) }}"
+        then:
+          - action: fan.set_percentage
+            target:
+              entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+            data:
+              percentage: "{{ (fan_new | int) * 20 }}"
+      - stop: "fan reply ready"
+        response_variable: fan_reply
     speech:
-      text: >-
-        {% if (fan_cur | int) >= 5 %}Fan already at maximum speed 5.
-        {% elif (fan_cur | int) == 0 %}Fan on at speed 1.
-        {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+      text: "{{ action_response | default('Done.') }}"
   JarvisFanSpeedDown:
     action:
       - variables:
@@ -1423,18 +1429,24 @@ intent_script:
             {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
             {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
           fan_new: "{{ [1, (fan_cur | int(0)) - 1] | max }}"
-      - condition: template
-        value_template: "{{ fan_on and (fan_cur | int) > 1 }}"
-      - action: fan.set_percentage
-        target:
-          entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
-        data:
-          percentage: "{{ (fan_new | int) * 20 }}"
+      - variables:
+          fan_reply: >-
+            {% if not fan_on %}The fan is off.
+            {% elif (fan_cur | int) <= 1 %}Fan already at minimum speed 1.
+            {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+      - if:
+          - condition: template
+            value_template: "{{ fan_on and (fan_cur | int) > 1 }}"
+        then:
+          - action: fan.set_percentage
+            target:
+              entity_id: fan.bedroom_omnibreeze_tower_fan_8923_fan
+            data:
+              percentage: "{{ (fan_new | int) * 20 }}"
+      - stop: "fan reply ready"
+        response_variable: fan_reply
     speech:
-      text: >-
-        {% if not fan_on %}The fan is off.
-        {% elif (fan_cur | int) <= 1 %}Fan already at minimum speed 1.
-        {% else %}Fan speed {{ fan_new | int }}.{% endif %}
+      text: "{{ action_response | default('Done.') }}"
   JarvisFanOscOn:
     action:
       - action: fan.oscillate

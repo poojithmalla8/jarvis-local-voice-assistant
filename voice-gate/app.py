@@ -302,6 +302,71 @@ def norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", "", (text or "").lower()).strip()
 
 
+# --- PPB-11: silence hallucinations + Speech-to-Phrase fan cross-check -------
+# faster-whisper invents stock phrases on clips that contain no speech
+# (e.g. "Thank you for watching!", "Okay, one last time."). Returning "" makes
+# HA raise stt-no-text-recognized, so the silent sentinel is returned instead:
+# HA answers "voice authentication rejected" with empty speech (no TTS).
+HALLUCINATION_PHRASES = {
+    "thank you for watching", "thanks for watching", "thank you for watching please subscribe",
+    "please subscribe", "one last time", "okay one last time", "bye", "you", "thank you",
+    "thanks", "subtitles by", "the end", "silence", "music", "so",
+}
+
+
+def is_hallucination_phrase(text: str) -> bool:
+    t = norm(text)
+    if t in HALLUCINATION_PHRASES:
+        return True
+    return t.startswith("subtitles by") or t.startswith("subtitlesby")
+
+
+_FAN_WORD = re.compile(r"\b(fan|fans)\b")
+_FAN_UP = re.compile(r"\b(raise|increase|higher|faster|up|speed up|more)\b")
+_FAN_DOWN = re.compile(r"\b(reduce|decrease|lower|slower|down|slow|less|quieter)\b")
+_FAN_ON = re.compile(r"\b(turn on|switch on|start|fan on|on)\b")
+_FAN_OFF = re.compile(r"\b(turn off|switch off|stop|off)\b")
+
+
+def fan_intent(text: str) -> str | None:
+    """Classify a fan command as up/down/on/off (None = not a confusable fan phrase)."""
+    t = norm(text)
+    if not _FAN_WORD.search(t):
+        return None
+    if _FAN_DOWN.search(t):
+        return "down"
+    if _FAN_UP.search(t):
+        return "up"
+    if _FAN_OFF.search(t):
+        return "off"
+    if _FAN_ON.search(t):
+        return "on"
+    return None
+
+
+def is_confusable_fan_phrase(text: str) -> bool:
+    return fan_intent(text) is not None
+
+
+def fan_cross_check(stp_text: str, whisper_text: str) -> tuple[str, str | None]:
+    """Speech-to-Phrase matched a fan command. Compare with faster-whisper.
+    Returns (text, note). Whisper wins when it disagrees, because STP maps
+    out-of-grammar speech onto its closest sentence ("reduce" -> "raise",
+    "Then I'm fine." -> "turn on fan")."""
+    w = (whisper_text or "").strip()
+    if not w or is_hallucination_phrase(w):
+        return "", "fan-crosscheck: whisper heard no command"
+    if norm(w) == norm(stp_text):
+        return stp_text, None
+    si, wi = fan_intent(stp_text), fan_intent(w)
+    if si is not None and si == wi:
+        return stp_text, None
+    if not _FAN_WORD.search(norm(w)) and wi is None:
+        # Whisper heard something unrelated to the fan: do not act on the fan.
+        return w, "fan-crosscheck: whisper disagrees"
+    return w, "fan-crosscheck: whisper disagrees"
+
+
 
 class StpStream:
     """Streams microphone chunks to Speech-to-Phrase while the user is still
@@ -835,7 +900,17 @@ class GateHandler(AsyncEventHandler):
             # Unverified speaker: still transcribe (STP already ran; Whisper only
             # if STP had no match) so basic commands and the guest PIN work.
             cand, cand_engine = stp_text, "speech-to-phrase"
-            if not cand:
+            if cand and is_confusable_fan_phrase(cand):
+                raw = await whisper_task if whisper_task else await do_whisper(pcm)
+                wtext, wake = strip_wake(raw)
+                rec.update(whisper_raw=raw.strip(), stripped_wake=wake)
+                whisper_task = None
+                new_cand, note = fan_cross_check(cand, wtext)
+                if note:
+                    rec["crosscheck"] = note
+                    rec["heard"] = redact_pin(cand)
+                    cand, cand_engine = new_cand, "faster-whisper"
+            if not cand and cand_engine == "speech-to-phrase":
                 raw = await whisper_task if whisper_task else await do_whisper(pcm)
                 cand, wake = strip_wake(raw)
                 cand_engine = "faster-whisper"
@@ -850,7 +925,18 @@ class GateHandler(AsyncEventHandler):
                 rec["guest"] = guest_event
         else:
             rec["decision"] = "accepted" if lock else "pass-through"
-            if stp_text:
+            if stp_text and is_confusable_fan_phrase(stp_text):
+                raw = await whisper_task if whisper_task else await do_whisper(target_pcm)
+                wtext, wake = strip_wake(raw)
+                rec.update(stt_engine="speech-to-phrase", whisper_raw=raw.strip(),
+                           stripped_wake=wake, transcript=stp_text)
+                text = stp_text
+                new_text, note = fan_cross_check(stp_text, wtext)
+                if note:
+                    rec.update(crosscheck=note, heard=redact_pin(stp_text),
+                               stt_engine="faster-whisper", transcript=new_text)
+                    text = new_text
+            elif stp_text:
                 rec.update(stt_engine="speech-to-phrase", transcript=stp_text)
                 text = stp_text
                 if whisper_task and not whisper_task.done():
@@ -864,6 +950,14 @@ class GateHandler(AsyncEventHandler):
             if g is not None:
                 text, ev = g
                 rec.update(heard=redact_pin(rec.get("transcript")), transcript=text, guest=ev, decision=rec["decision"] + " (guest-mode phrase)")
+        if text and text != SENTINEL and is_hallucination_phrase(text):
+            rec.update(heard=redact_pin(text), transcript=SENTINEL,
+                       decision=str(rec.get("decision", "")) + " (dropped whisper silence hallucination)")
+            text = SENTINEL
+        elif not (text or "").strip() and "crosscheck" in rec:
+            rec.update(transcript=SENTINEL,
+                       decision=str(rec.get("decision", "")) + " (dropped: no command heard)")
+            text = SENTINEL
         if "whisper_raw" in rec:
             rec["whisper_raw"] = redact_pin(rec["whisper_raw"])
         lat["gate"] = round((time.time() - t0) * 1000)
