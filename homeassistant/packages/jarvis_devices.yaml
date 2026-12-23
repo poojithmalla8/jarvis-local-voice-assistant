@@ -323,7 +323,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -343,7 +343,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -363,7 +363,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -383,7 +383,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -415,7 +415,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -447,7 +447,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -467,7 +467,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -487,7 +487,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -507,7 +507,7 @@ intent_script:
     action:
       - variables:
           mp: >-
-            {% set said = trigger.sentence | default('') | lower %}
+            {% set said = device | default('', true) | string | lower %}
             {% set atv = states('media_player.bedroom_bedroom') %}
             {% set tv = states('media_player.bedroom_my_room_tv') %}
             {% if 'apple' in said %} media_player.bedroom_bedroom
@@ -1397,12 +1397,12 @@ intent_script:
     speech:
       text: "Fan speed {{ fan_speed | int(3) }}."
   JarvisFanSpeedUp:
-    variables:
-      fan_cur: >-
-        {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
-        {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
-      fan_new: "{{ [5, (fan_cur | int(0)) + 1] | min }}"
     action:
+      - variables:
+          fan_cur: >-
+            {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
+            {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
+          fan_new: "{{ [5, (fan_cur | int(0)) + 1] | min }}"
       - condition: template
         value_template: "{{ (fan_new | int) != (fan_cur | int) }}"
       - action: fan.set_percentage
@@ -1416,13 +1416,13 @@ intent_script:
         {% elif (fan_cur | int) == 0 %}Fan on at speed 1.
         {% else %}Fan speed {{ fan_new | int }}.{% endif %}
   JarvisFanSpeedDown:
-    variables:
-      fan_on: "{{ is_state('fan.bedroom_omnibreeze_tower_fan_8923_fan', 'on') }}"
-      fan_cur: >-
-        {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
-        {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
-      fan_new: "{{ [1, (fan_cur | int(0)) - 1] | max }}"
     action:
+      - variables:
+          fan_on: "{{ is_state('fan.bedroom_omnibreeze_tower_fan_8923_fan', 'on') }}"
+          fan_cur: >-
+            {% set f = 'fan.bedroom_omnibreeze_tower_fan_8923_fan' %}
+            {{ 0 if not is_state(f, 'on') else (((state_attr(f, 'percentage') | int(0)) / 20) | round | int) }}
+          fan_new: "{{ [1, (fan_cur | int(0)) - 1] | max }}"
       - condition: template
         value_template: "{{ fan_on and (fan_cur | int) > 1 }}"
       - action: fan.set_percentage

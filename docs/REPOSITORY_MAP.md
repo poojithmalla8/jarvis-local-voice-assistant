@@ -45,7 +45,7 @@ Ports: 10310 Wyoming STT, 10311 enrollment/log page (basic auth), 10312 internal
 
 | Path | Purpose |
 |---|---|
-| `ai-brain/llm-router/app.py`, `Dockerfile` | Overflow router on 127.0.0.1:8892 used by Hindsight and Jarvis (see `docs/AI_BRAIN_AND_OVERFLOW.md`) |
+| `ai-brain/llm-router/app.py`, `jarvis_enhancements.py`, `Dockerfile` | Overflow router on 127.0.0.1:8892 used by Hindsight and Jarvis: smart tool gating/pruning, tool-call validation, safe local AST math/tips/splits/unit conversion, PT date/time answers, filler clarification, TTS sanitizer, and FreeLLMAPI overflow with privacy guard (see `docs/AI_BRAIN_AND_OVERFLOW.md`) |
 | `ai-brain/llm-router.env.example` | Router settings with placeholder values |
 
 ## scripts/

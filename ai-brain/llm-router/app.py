@@ -19,6 +19,18 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from jarvis_enhancements import (
+    JARVIS_TOOL_GUARD_PREFIX,
+    build_voice_system_prompt,
+    jarvis_needs_tools,
+    last_user_text,
+    prune_jarvis_tools,
+    sanitize_stream_delta,
+    sanitize_voice_reply,
+    try_local_direct_answer,
+    validate_tool_calls,
+)
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("llm-router")
 
@@ -67,6 +79,16 @@ JARVIS_ALWAYS_LOCAL_MARKERS = tuple(p.strip().lower() for p in os.environ.get(
 JARVIS_EXCLUDE_TOOLS_FROM_COMPLEXITY = env_b("JARVIS_EXCLUDE_TOOLS_FROM_COMPLEXITY", True)
 # Never forward Home Assistant tool schemas (device/entity names) to cloud providers; overflow answers are text only.
 JARVIS_STRIP_TOOLS_ON_OVERFLOW = env_b("JARVIS_STRIP_TOOLS_ON_OVERFLOW", True)
+# Smart tool gating & pruning: prevents HA's 129 tools (~11.8k tokens) from overflowing num_ctx=2048.
+JARVIS_SMART_TOOL_GATING = env_b("JARVIS_SMART_TOOL_GATING", True)
+JARVIS_MAX_TOOLS = int(env_f("JARVIS_MAX_TOOLS", 14))
+# Consistent local Ollama num_ctx for Jarvis so Ollama never unloads/reloads the model between turns.
+JARVIS_LOCAL_NUM_CTX = int(env_f("JARVIS_LOCAL_NUM_CTX", 4096))
+# Safe deterministic local AST math, tips, splits, unit conversions, PT date/time, and filler clarification.
+JARVIS_LOCAL_DIRECT = env_b("JARVIS_LOCAL_DIRECT", True)
+# Route non-private general Jarvis questions to FreeLLMAPI first (with fast local Ollama fallback).
+JARVIS_GENERAL_USE_FREELMAPI = env_b("JARVIS_GENERAL_USE_FREELMAPI", True)
+JARVIS_FREELMAPI_FAST_TIMEOUT_SEC = env_f("JARVIS_FREELMAPI_FAST_TIMEOUT_SEC", 12)
 # Home Assistant's system prompt (~3,000 chars: tool instructions + exposed-entity context such as names/areas)
 # is replaced by this generic prompt before a Jarvis request goes to FreeLLMAPI, and is not counted toward
 # the complex-prompt size. Only the conversation turns decide complexity.
@@ -78,7 +100,7 @@ JARVIS_OVERFLOW_SYSTEM_PROMPT = os.environ.get(
 STARTED = time.time()
 STATS = {
     "requests": 0,
-    "served_by": {"local-ollama": 0, "freellmapi": 0, "error": 0},
+    "served_by": {"local-ollama": 0, "local-direct": 0, "freellmapi": 0, "error": 0},
     "reasons": {},
     "freellmapi_failures": 0,
     "local_timeouts": 0,
@@ -486,6 +508,78 @@ async def route_chat(body, path: str, native=None):
     if jarvis:
         entry["tools"] = len(body.get("tools") or [])
 
+    jarvis_general_chat = False
+    allowed_tool_names = set()
+    if jarvis and not jarvis_always_local(model):
+        user_q = last_user_text(body.get("messages"))
+        # 0) Deterministic local everyday handlers (clarify filler, PT date/time, math/tips/splits/units)
+        if JARVIS_LOCAL_DIRECT and user_q:
+            direct_ans, direct_reason = try_local_direct_answer(user_q)
+            if direct_ans:
+                entry.update(served_by="local-direct", reason=direct_reason,
+                             seconds=round(time.monotonic() - t0, 4))
+                record(entry)
+                return {"kind": "direct", "text": direct_ans, "stream": stream,
+                        "route": "local-direct", "reason": direct_reason}
+
+        # Keep consistent num_ctx across all local Ollama Jarvis calls so Ollama never reloads weights
+        if native is not None and JARVIS_LOCAL_NUM_CTX > 0:
+            opts = dict(native.get("options") or {})
+            if int(opts.get("num_ctx") or 0) != JARVIS_LOCAL_NUM_CTX:
+                opts["num_ctx"] = JARVIS_LOCAL_NUM_CTX
+                native = dict(native, options=opts)
+
+        # 0b) Smart tool gating & pruning
+        if JARVIS_SMART_TOOL_GATING:
+            needs_tools = jarvis_needs_tools(body.get("messages"))
+            if not needs_tools:
+                jarvis_general_chat = True
+                if body.get("tools"):
+                    body = {k: v for k, v in body.items() if k != "tools"}
+                if native is not None and native.get("tools"):
+                    native = {k: v for k, v in native.items() if k != "tools"}
+                entry["tools_gated"] = "stripped"
+                voice_sys = build_voice_system_prompt()
+                def _set_voice_sys(d):
+                    msgs = [dict(m) if isinstance(m, dict) else m for m in (d.get("messages") or [])]
+                    replaced = 0
+                    for m in msgs:
+                        if isinstance(m, dict) and m.get("role") == "system":
+                            m["content"] = voice_sys
+                            replaced += 1
+                    if not replaced:
+                        msgs.insert(0, {"role": "system", "content": voice_sys})
+                    nd = dict(d)
+                    nd["messages"] = msgs
+                    return nd
+                body = _set_voice_sys(body)
+                if native is not None:
+                    native = _set_voice_sys(native)
+            else:
+                if body.get("tools") and len(body["tools"]) > JARVIS_MAX_TOOLS:
+                    pruned = prune_jarvis_tools(body["tools"], user_q, JARVIS_MAX_TOOLS)
+                    body = dict(body, tools=pruned)
+                    if native is not None and native.get("tools"):
+                        native = dict(native, tools=pruned)
+                    entry["tools_pruned_to"] = len(pruned)
+                for t in (body.get("tools") or []):
+                    fn = (t.get("function") or {}) if isinstance(t, dict) else {}
+                    if fn.get("name"):
+                        allowed_tool_names.add(fn["name"])
+                def _guard_sys(d):
+                    msgs = [dict(m) if isinstance(m, dict) else m for m in (d.get("messages") or [])]
+                    for m in msgs:
+                        if isinstance(m, dict) and m.get("role") == "system" and isinstance(m.get("content"), str):
+                            if not m["content"].startswith("IMPORTANT: Only call a tool"):
+                                m["content"] = JARVIS_TOOL_GUARD_PREFIX + m["content"]
+                            break
+                    nd = dict(d)
+                    nd["messages"] = msgs
+                    return nd
+                body = _guard_sys(body)
+                if native is not None:
+                    native = _guard_sys(native)
+
     async def serve_local(timeout, reason, label):
         if native is not None:
             return await serve_local_native(timeout, reason, label)
@@ -502,7 +596,8 @@ async def route_chat(body, path: str, native=None):
         record(entry)
         return {"kind": "json", "content": r.content, "data": safe_json(r.content), "route": "local-ollama", "reason": reason}
 
-    async def serve_free(reason):
+    async def serve_free(reason, timeout=None):
+        ft = timeout if timeout is not None else FREELLMAPI_TIMEOUT_SEC
         nonlocal body, native
         if jarvis and JARVIS_STRIP_TOOLS_ON_OVERFLOW and (body.get("tools") or (native is not None and native.get("tools"))):
             body = {k: v for k, v in body.items() if k != "tools"}
@@ -514,20 +609,20 @@ async def route_chat(body, path: str, native=None):
             replaced = 0
             for m in msgs:
                 if isinstance(m, dict) and m.get("role") == "system":
-                    m["content"] = JARVIS_OVERFLOW_SYSTEM_PROMPT
+                    m["content"] = build_voice_system_prompt()
                     replaced += 1
             if not replaced:
-                msgs.insert(0, {"role": "system", "content": JARVIS_OVERFLOW_SYSTEM_PROMPT})
+                msgs.insert(0, {"role": "system", "content": build_voice_system_prompt()})
             body = dict(body)
             body["messages"] = msgs
             entry["system_prompt_replaced"] = True
         if stream:
-            resp, it, first, routed = await stream_free(path, body, FREELLMAPI_TIMEOUT_SEC)
+            resp, it, first, routed = await stream_free(path, body, ft)
             entry.update(served_by="freellmapi", reason=reason, routed_via=routed,
                          seconds=round(time.monotonic() - t0, 2))
             record(entry)
             return {"kind": "stream", "resp": resp, "it": it, "first": first, "route": "freellmapi", "reason": reason, "routed_via": routed}
-        r, data, routed = await call_free(path, body, FREELLMAPI_TIMEOUT_SEC)
+        r, data, routed = await call_free(path, body, ft)
         entry["attempts"].append(f"freellmapi:{r.status_code}")
         entry.update(served_by="freellmapi", reason=reason, routed_via=routed,
                      seconds=round(time.monotonic() - t0, 2))
@@ -551,7 +646,7 @@ async def route_chat(body, path: str, native=None):
                 raise
             entry.update(served_by="local-ollama", reason=reason, seconds=round(time.monotonic() - t0, 2))
             record(entry)
-            return {"kind": "stream", "resp": resp, "it": it, "first": first, "route": "local-ollama", "reason": reason, "ndjson": True}
+            return {"kind": "stream", "resp": resp, "it": it, "first": first, "route": "local-ollama", "reason": reason, "ndjson": True, "jarvis": jarvis, "allowed_tools": allowed_tool_names}
         try:
             raw = await asyncio.wait_for(resp.aread(), timeout=timeout)
         except (asyncio.TimeoutError, httpx.TimeoutException):
@@ -564,6 +659,21 @@ async def route_chat(body, path: str, native=None):
         entry.update(served_by="local-ollama", reason=reason, seconds=round(time.monotonic() - t0, 2))
         record(entry)
         return {"kind": "raw", "content": raw, "route": "local-ollama", "reason": reason}
+
+    # 0c) general non-private Jarvis chat -> FreeLLMAPI first (fast timeout), fallback to local Ollama
+    if jarvis_general_chat and not local_only and JARVIS_GENERAL_USE_FREELMAPI:
+        try:
+            return await serve_free("jarvis-general-ai", timeout=JARVIS_FREELMAPI_FAST_TIMEOUT_SEC)
+        except UpstreamError as e:
+            STATS["freellmapi_failures"] += 1
+            entry["attempts"].append(f"freellmapi-failed:{e}")
+            try:
+                return await serve_local(LOCAL_TIMEOUT_SEC, "jarvis-general-ai-fallback-local", "local")
+            except UpstreamError as e2:
+                entry.update(served_by="error", reason="all-failed", error=str(e2))
+                record(entry)
+                return {"kind": "direct", "text": "Sorry, I had trouble answering that right now. Please try again in a moment.",
+                        "stream": stream, "route": "error-fallback", "reason": "jarvis-spoken-error-fallback"}
 
     # 1) complex prompt -> FreeLLMAPI first
     if complex_ and not local_only:
@@ -590,6 +700,9 @@ async def route_chat(body, path: str, native=None):
         if local_only:
             entry.update(served_by="error", reason="local-only-failed", error=str(e))
             record(entry)
+            if jarvis:
+                return {"kind": "direct", "text": "Sorry, I ran into a local hiccup handling that. Could you try again?",
+                        "stream": stream, "route": "error-fallback", "reason": "jarvis-local-error-fallback"}
             return {"kind": "error", "status": e.status or 502, "message": f"router: {e}"}
         local_err = e
 
@@ -723,6 +836,8 @@ def _args(a):
 
 async def sse_to_ndjson(resp, it, first, model):
     buf = first
+    sent_done = False
+    is_j = is_jarvis_model(model)
     try:
         while True:
             while b"\n" in buf:
@@ -732,8 +847,10 @@ async def sse_to_ndjson(resp, it, first, model):
                     continue
                 payload = line[5:].strip()
                 if payload == b"[DONE]":
-                    yield (json.dumps({"model": model, "message": {"role": "assistant", "content": ""},
-                                       "done": True, "done_reason": "stop"}) + "\n").encode()
+                    if not sent_done:
+                        sent_done = True
+                        yield (json.dumps({"model": model, "message": {"role": "assistant", "content": ""},
+                                           "done": True, "done_reason": "stop"}) + "\n").encode()
                     return
                 try:
                     d = json.loads(payload)
@@ -741,9 +858,14 @@ async def sse_to_ndjson(resp, it, first, model):
                     continue
                 ch = (d.get("choices") or [{}])[0]
                 delta = (ch.get("delta") or {}).get("content") or ""
+                if is_j and delta:
+                    delta = sanitize_stream_delta(delta)
                 fin = ch.get("finish_reason")
-                yield (json.dumps({"model": model, "message": {"role": "assistant", "content": delta},
-                                   "done": bool(fin), "done_reason": fin}) + "\n").encode()
+                if fin:
+                    sent_done = True
+                if delta or fin:
+                    yield (json.dumps({"model": model, "message": {"role": "assistant", "content": delta},
+                                       "done": bool(fin), "done_reason": fin}) + "\n").encode()
             try:
                 buf += await it.__anext__()
             except StopAsyncIteration:
@@ -760,6 +882,35 @@ def render(res, dialect, model=None):
             return JSONResponse({"error": res["message"]}, status_code=res["status"])
         return JSONResponse({"error": {"message": res["message"]}}, status_code=res["status"])
     h = route_headers(res)
+    if res["kind"] == "direct":
+        txt = sanitize_voice_reply(res["text"])
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if dialect == "ollama":
+            if res.get("stream"):
+                async def _ndjson_direct():
+                    yield (json.dumps({"model": model or "jarvis:latest", "created_at": now_iso,
+                                       "message": {"role": "assistant", "content": txt}, "done": False}) + "\n").encode()
+                    yield (json.dumps({"model": model or "jarvis:latest", "created_at": now_iso,
+                                       "message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop"}) + "\n").encode()
+                return StreamingResponse(_ndjson_direct(), media_type="application/x-ndjson", headers=h)
+            return JSONResponse({"model": model or "jarvis:latest", "created_at": now_iso,
+                                 "message": {"role": "assistant", "content": txt}, "done": True, "done_reason": "stop"}, headers=h)
+        if res.get("stream"):
+            async def _sse_direct():
+                chunk = {"id": "chatcmpl-local-direct", "object": "chat.completion.chunk", "created": int(time.time()),
+                         "model": model or "jarvis:latest",
+                         "choices": [{"index": 0, "delta": {"role": "assistant", "content": txt}, "finish_reason": None}]}
+                end = {"id": "chatcmpl-local-direct", "object": "chat.completion.chunk", "created": int(time.time()),
+                       "model": model or "jarvis:latest",
+                       "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                yield f"data: {json.dumps(chunk)}\n\n".encode()
+                yield f"data: {json.dumps(end)}\n\n".encode()
+                yield b"data: [DONE]\n\n"
+            return StreamingResponse(_sse_direct(), media_type="text/event-stream", headers=h)
+        return JSONResponse({"id": "chatcmpl-local-direct", "object": "chat.completion", "created": int(time.time()),
+                             "model": model or "jarvis:latest",
+                             "choices": [{"index": 0, "message": {"role": "assistant", "content": txt}, "finish_reason": "stop"}],
+                             "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}, headers=h)
     if res["kind"] == "raw":  # native local response, passed through untouched
         return Response(res["content"], media_type="application/json", headers=h)
     if res["kind"] == "json":
@@ -770,6 +921,40 @@ def render(res, dialect, model=None):
     resp, it, first = res["resp"], res["it"], res["first"]
     if dialect == "ollama" and not res.get("ndjson"):
         return StreamingResponse(sse_to_ndjson(resp, it, first, model), media_type="application/x-ndjson", headers=h)
+    if dialect == "ollama" and res.get("ndjson") and res.get("jarvis"):
+        allowed = res.get("allowed_tools") or set()
+        async def _filtered_ndjson():
+            buf = first
+            try:
+                while True:
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        if not line.strip():
+                            continue
+                        try:
+                            d = json.loads(line)
+                            msg = d.get("message")
+                            if isinstance(msg, dict):
+                                if msg.get("tool_calls"):
+                                    valid_tc = validate_tool_calls(msg["tool_calls"], allowed)
+                                    if valid_tc:
+                                        msg["tool_calls"] = valid_tc
+                                    else:
+                                        msg.pop("tool_calls", None)
+                                if isinstance(msg.get("content"), str) and msg["content"]:
+                                    msg["content"] = sanitize_stream_delta(msg["content"])
+                            yield (json.dumps(d) + "\n").encode()
+                        except Exception:
+                            yield line + b"\n"
+                    try:
+                        buf += await it.__anext__()
+                    except StopAsyncIteration:
+                        if buf.strip():
+                            yield buf
+                        return
+            finally:
+                await resp.aclose()
+        return StreamingResponse(_filtered_ndjson(), media_type="application/x-ndjson", headers=h)
     return stream_response(resp, it, first, h)
 
 
