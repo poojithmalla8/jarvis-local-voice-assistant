@@ -82,3 +82,17 @@ intents:
           - "[hey] [jarvis] (what is | what's) my fitbit [air] battery [level]"
           - "[hey] [jarvis] how much battery does my fitbit [air] have"
           - "[hey] [jarvis] check [my] fitbit [air] battery"
+  JarvisShowCustomDashboard:
+    data:
+      - sentences:
+          - "[hey] [jarvis] show [me] [the] (custom | jarvis | main) dashboard [on the echo [show]]"
+          - "[hey] [jarvis] (switch | change | go) [back] to [the] (custom | jarvis | main) dashboard"
+  JarvisShowClassicClock:
+    data:
+      - sentences:
+          - "[hey] [jarvis] show [me] [the] (classic | normal | home) clock [on the echo [show]]"
+          - "[hey] [jarvis] (switch | change | go) [back] to [the] (classic | normal | home) clock"
+  JarvisToggleEchoDashboard:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (toggle | switch) [the] echo [show] (dashboard | display | screen)"

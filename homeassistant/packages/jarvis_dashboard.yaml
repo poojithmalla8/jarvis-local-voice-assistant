@@ -315,6 +315,47 @@ script:
         target:
           entity_id: input_boolean.jarvis_alarm_ringing
 
+
+
+  # Echo Show quick switch between the custom Jarvis Dashboard (jarvis-ui add-on
+  # home face) and the Classic clock. Added 2026-12-23. Only changes
+  # select.bedroom_jarvis_clock_style; no lights, fan, TVs, speech or sounds.
+  jarvis_show_custom_dashboard:
+    alias: "Jarvis: Show custom dashboard on Echo Show"
+    icon: mdi:view-dashboard
+    mode: single
+    sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.bedroom_jarvis_clock_style
+        data:
+          option: "Jarvis Dashboard (Add-on)"
+
+  jarvis_show_classic_clock:
+    alias: "Jarvis: Show classic clock on Echo Show"
+    icon: mdi:clock-outline
+    mode: single
+    sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.bedroom_jarvis_clock_style
+        data:
+          option: "Classic"
+
+  jarvis_toggle_echo_dashboard:
+    alias: "Jarvis: Toggle Echo Show dashboard / clock"
+    icon: mdi:swap-horizontal
+    mode: single
+    sequence:
+      - if:
+          - condition: state
+            entity_id: select.bedroom_jarvis_clock_style
+            state: "Jarvis Dashboard (Add-on)"
+        then:
+          - action: script.jarvis_show_classic_clock
+        else:
+          - action: script.jarvis_show_custom_dashboard
+
 automation:
   - id: jarvis_sync_fitbit_steps
     alias: "Jarvis: Auto-Sync Google Health Steps"
@@ -543,3 +584,20 @@ intent_script:
       text: >-
         {% set bat = states('sensor.bedroom_fitbit_air_battery') %}
         Your Fitbit Air battery is at {{ bat }} percent.
+  JarvisShowCustomDashboard:
+    action:
+      - action: script.jarvis_show_custom_dashboard
+    speech:
+      text: ""
+
+  JarvisShowClassicClock:
+    action:
+      - action: script.jarvis_show_classic_clock
+    speech:
+      text: ""
+
+  JarvisToggleEchoDashboard:
+    action:
+      - action: script.jarvis_toggle_echo_dashboard
+    speech:
+      text: ""
