@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 SPEC = importlib.util.spec_from_file_location(
-    "wm", "/home/tinku/src/voice-assistant/workmode/jarvis-workmode-vision.py"
+    "wm", str(Path(__file__).resolve().parent / "jarvis-workmode-vision.py")
 )
 wm = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(wm)
@@ -103,16 +103,12 @@ def test_motion_tracking_and_preview():
 
 def test_ip_allowlist():
     assert wm.client_allowed("127.0.0.1")
-    assert wm.client_allowed("192.168.1.170")
+    assert wm.client_allowed("192.168.1.50")
     assert wm.client_allowed("100.85.39.62")
     assert not wm.client_allowed("8.8.8.8")
 
 
-if __name__ == "__main__":
-    test_engine_lifecycle_and_midnight_rollover()
-    test_motion_tracking_and_preview()
-    test_ip_allowlist()
-    print("ALL PYTHON WORKMODE VISION TESTS PASSED")
+
 
 def test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion():
     import numpy as np, cv2
@@ -143,3 +139,10 @@ def test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion():
         prev = cur
     assert triggered_wave, "Horizontal hand oscillation should trigger wave"
     assert side == "left", f"Expected viewer-POV left side for x>240, got {side}"
+
+if __name__ == "__main__":
+    test_engine_lifecycle_and_midnight_rollover()
+    test_motion_tracking_and_preview()
+    test_ip_allowlist()
+    test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion()
+    print("ALL PYTHON WORKMODE VISION TESTS PASSED")

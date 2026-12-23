@@ -27,7 +27,7 @@ jarvis-workmode-vision.service (Beelink, Python + OpenCV 4.x, port :8786 LAN/loo
           │     ├── input_number.jarvis_work_mode_completed_today
           │     └── input_text.jarvis_work_mode_status
           │
-          └── Polled over local Wi-Fi by Echo Show 5 TECHO5 add-on (jarvis-ui v0.2.0)
+          └── Polled over local Wi-Fi by Echo Show 5 TECHO5 add-on (jarvis-ui v0.3.0)
                 ├── Mode 1: Idle Robot Companion Screensaver (default when awake & idle)
                 ├── Mode 2: Jarvis Work Mode (eyes + live preview + 25:00 timer + forfeit footer)
                 └── Mode 3: Full Jarvis Dashboard (auto-returns to Robot Screensaver after 45s)
@@ -41,7 +41,7 @@ jarvis-workmode-vision.service (Beelink, Python + OpenCV 4.x, port :8786 LAN/loo
 |---|---|---|
 | Vision & Pomodoro daemon | `workmode/jarvis-workmode-vision.py` (`jarvis-workmode-vision.service`) | `:8786` (`/health`, `/state`, `/preview.jpg`, `/workmode/start`, `/workmode/forfeit`, `/workmode/break`, `/workmode/stats`) |
 | Persistent daily analytics | `/mnt/ssd/voice-assistant/workmode/stats.json` | Keyed by `YYYY-MM-DD` (`America/Los_Angeles`) |
-| Echo Show TECHO5 add-on | `echo-show/jarvis-ui/` (`v0.2.0`) | Polls `JARVIS_VISION_URL` (default `http://192.168.1.195:8786`) |
+| Echo Show TECHO5 add-on | `echo-show/jarvis-ui/` (`v0.3.0`) | Polls `JARVIS_VISION_URL` (default `http://192.168.1.10:8786`) |
 | Home Assistant package | `homeassistant/packages/jarvis_work_mode.yaml` | Helpers, `rest_command`, completion announcement script, `intent_script` |
 | Voice grammar | `homeassistant/custom_sentences/en/work_mode.yaml` & `speech-to-phrase/custom/en/work_mode.yaml` | Fast local Speech-to-Phrase + Assist intents |
 

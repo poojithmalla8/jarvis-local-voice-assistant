@@ -93,7 +93,7 @@ services:
     # LAN-reachable so future satellites can use the wake word service directly
     ports:
       - "10400:10400"
-    command: --preload-model hey_jarvis --threshold 0.5 --custom-model-dir /custom
+    command: --preload-model hey_jarvis --threshold 0.65 --trigger-level 3 --refractory-seconds 5 --custom-model-dir /custom
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/10400'"]

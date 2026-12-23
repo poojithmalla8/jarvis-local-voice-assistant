@@ -201,8 +201,8 @@ template:
         state: >-
           {% set entities = area_entities('Bedroom') | default([]) %}
           {% set lights = entities | select('match', '^light\.') | reject('eq', 'light.bedroom_jarvis_screen') | list %}
-          {% set switches = entities | select('match', '^switch\.') | reject('match', '^switch\.bedroom_jarvis_') | list %}
-          {% set targets = lights + switches %}
+          {# Bedroom switches are NOT lights: they are the OmniBreeze fan Sound / LED Display switches. #}
+          {% set targets = lights %}
           {% if targets | length > 0 %}
             {{ targets | select('is_state', 'on') | list | length > 0 }}
           {% else %}
@@ -265,8 +265,8 @@ script:
       - variables:
           entities: "{{ area_entities('Bedroom') | default([]) }}"
           lights: "{{ entities | select('match', '^light\\.') | reject('eq', 'light.bedroom_jarvis_screen') | list }}"
-          switches: "{{ entities | select('match', '^switch\\.') | reject('match', '^switch\\.bedroom_jarvis_') | list }}"
-          targets: "{{ lights + switches }}"
+          # Bedroom switches are NOT lights: they are the OmniBreeze fan Sound / LED Display switches.
+          targets: "{{ lights }}"
           any_on: "{{ targets | select('is_state', 'on') | list | length > 0 }}"
       - choose:
           - conditions:

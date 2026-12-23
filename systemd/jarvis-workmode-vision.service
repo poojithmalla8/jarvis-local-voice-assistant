@@ -5,13 +5,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=tinku
-Group=tinku
+User=YOUR_USER
+Group=YOUR_USER
 SupplementaryGroups=video
 Environment=TZ=America/Los_Angeles
 Environment=PYTHONUNBUFFERED=1
-WorkingDirectory=/home/tinku/src/voice-assistant/workmode
-ExecStart=/mnt/ssd/voice-assistant/workmode/venv/bin/python /home/tinku/src/voice-assistant/workmode/jarvis-workmode-vision.py
+WorkingDirectory=/home/YOUR_USER/src/voice-assistant/workmode
+ExecStart=/mnt/ssd/voice-assistant/workmode/venv/bin/python /home/YOUR_USER/src/voice-assistant/workmode/jarvis-workmode-vision.py
 Restart=always
 RestartSec=5
 Nice=5

@@ -22,7 +22,7 @@ const (
 	modeWork        uiMode = "work"
 )
 
-// VisionState mirrors GET http://192.168.1.100:8786/state from jarvis-workmode-vision.service.
+// VisionState mirrors GET http://192.168.1.10:8786/state from jarvis-workmode-vision.service.
 type VisionState struct {
 	GazeX             float64 `json:"gaze_x"`
 	GazeY             float64 `json:"gaze_y"`
@@ -52,7 +52,7 @@ func visionBaseURL() string {
 	if u := strings.TrimSpace(os.Getenv("JARVIS_VISION_URL")); u != "" {
 		return strings.TrimRight(u, "/")
 	}
-	return "http://192.168.1.100:8786"
+	return "http://192.168.1.10:8786"
 }
 
 func fetchVisionState(ctx context.Context, hc *http.Client, base string) (VisionState, error) {
