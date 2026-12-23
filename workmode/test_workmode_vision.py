@@ -4,10 +4,12 @@
 import datetime as dt
 import importlib.util
 import json
+import math
 import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import cv2
 import numpy as np
 
 SPEC = importlib.util.spec_from_file_location(
@@ -140,9 +142,107 @@ def test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion():
     assert triggered_wave, "Horizontal hand oscillation should trigger wave"
     assert side == "left", f"Expected viewer-POV left side for x>240, got {side}"
 
+
+# --- Wave-back recede timing tests (synthetic hand: wave, then lower hand) ---
+_FB = (190, 70, 80, 95)
+
+
+def _hand_frame(hand=None, noise=3, seed=0):
+    rng = np.random.default_rng(seed)
+    cur = np.full((270, 480), 40, dtype=np.uint8)
+    fx, fy, fw, fh = _FB
+    cv2.ellipse(cur, (fx + fw // 2, fy + fh // 2), (fw // 2, fh // 2), 0, 0, 360, 170, -1)
+    if hand is not None:
+        hx, hy, r = hand
+        cv2.circle(cur, (int(hx), int(hy)), r, 210, -1)
+        cv2.line(cur, (int(hx), int(hy) + r), (int(hx), 269), 190, 10)
+    if noise:
+        cur = np.clip(cur.astype(np.int16) + rng.integers(-noise, noise + 1, cur.shape), 0, 255).astype(np.uint8)
+    return cur
+
+
+def _wave_motion(hz=2.5, amp=32, r=14, cx=330):
+    return lambda t: (cx + amp * math.sin(2 * math.pi * hz * t), 125 - 14 * math.cos(2 * math.pi * hz * t), r)
+
+
+def _lower_motion(dur=0.6, sway=25):
+    def f(t):
+        p = min(1.0, t / dur)
+        return (330 + sway * p, 125 + (265 - 125) * p, 14)
+    return f
+
+
+def _no_hand(t):
+    return None
+
+
+def _run_segments(fps, segs):
+    wd = wm.WaveDetector(480, 270)
+    dt = 1.0 / fps
+    prev = _hand_frame(seed=0)
+    t, k, out = 0.0, 1, []
+    total = sum(d for d, _ in segs)
+    while t < total - 1e-9:
+        acc = 0.0
+        for d, fn in segs:
+            if t < acc + d - 1e-9:
+                hand = fn(t - acc)
+                break
+            acc += d
+        cur = _hand_frame(hand, 3, k)
+        w, side = wd.update(prev, cur, _FB, 100.0 + t)
+        out.append((t, w, side))
+        prev = cur
+        t += dt
+        k += 1
+    return out, dt
+
+
+def test_wave_recede_timing_after_hand_lowered():
+    import math as _m  # noqa: F401
+    for fps in (7.5, 15.0):
+        # (a) continuous waving stays active without dropouts
+        out, dt = _run_segments(fps, [(6.0, _wave_motion()), (2.0, _no_hand)])
+        seg = [w for t, w, _ in out if 1.0 <= t < 6.0]
+        frac = sum(seg) / len(seg)
+        gap = run = 0
+        for w in seg:
+            run = 0 if w else run + 1
+            gap = max(gap, run)
+        assert frac >= 0.95 and gap * dt <= 0.3, f"fps{fps}: continuous wave dropped (frac={frac:.2f}, gap={gap * dt:.2f}s)"
+
+        # (b) lowering the hand makes the robot stop waving within ~1.0 s, no re-trigger
+        for ws in (1.0, 1.5, 2.5, 4.0):
+            out, dt = _run_segments(fps, [(ws, _wave_motion()), (0.6, _lower_motion()), (6.0, _no_hand)])
+            stop = ws + 0.6
+            assert any(w for _, w, _ in out), f"fps{fps}: wave {ws}s never triggered"
+            last = max(t for t, w, _ in out if w)
+            recede = max(0.0, last + dt - stop)
+            retriggers = sum(1 for i in range(1, len(out)) if out[i][1] and not out[i - 1][1] and out[i][0] >= stop - 1e-6)
+            assert recede <= 1.0, f"fps{fps}: wave {ws}s receded {recede:.2f}s after hand lowered (>1.0s)"
+            assert retriggers == 0, f"fps{fps}: lowering hand re-triggered wave {retriggers}x"
+
+        # (c) diagonal arm lowering (large sideways sway) must not re-trigger
+        out, dt = _run_segments(fps, [(2.0, _wave_motion()), (0.6, _lower_motion(0.6, 60)), (6.0, _no_hand)])
+        last = max(t for t, w, _ in out if w)
+        assert max(0.0, last + dt - 2.6) <= 1.0
+        assert not any(out[i][1] and not out[i - 1][1] and out[i][0] >= 2.6 - 1e-6 for i in range(1, len(out)))
+
+        # (d) realistic arc waves still trigger fast (<0.8 s) on the correct side
+        for hz, amp, r in ((2.5, 32, 14), (3.5, 38, 16), (2.0, 26, 10), (2.2, 34, 16)):
+            out, dt = _run_segments(fps, [(1.6, _wave_motion(hz, amp, r)), (1.0, _no_hand)])
+            first = next(((t, s) for t, w, s in out if w), None)
+            assert first is not None and first[0] <= 0.8, f"fps{fps}: arc wave {hz}Hz first={first}"
+            assert first[1] == "left", f"fps{fps}: expected viewer-left side, got {first[1]}"
+
+        # vertical up/down motion must not be read as a wave
+        out, _ = _run_segments(fps, [(3.0, lambda t: (330, 125 + 28 * math.sin(2 * math.pi * 2.5 * t), 16)), (1.0, _no_hand)])
+        assert not any(w for _, w, _ in out), f"fps{fps}: vertical oscillation false-triggered wave"
+
 if __name__ == "__main__":
     test_engine_lifecycle_and_midnight_rollover()
     test_motion_tracking_and_preview()
     test_ip_allowlist()
     test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion()
+    test_wave_recede_timing_after_hand_lowered()
     print("ALL PYTHON WORKMODE VISION TESTS PASSED")

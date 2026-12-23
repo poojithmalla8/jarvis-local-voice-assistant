@@ -56,6 +56,10 @@ YUNET_H = 180
 PREVIEW_W = 280
 PREVIEW_H = 168
 TARGET_FPS = float(os.environ.get("WORKMODE_FPS", "15.0"))
+# Wave-back recede timing: hold is refreshed only while the hand keeps oscillating, so the robot
+# lowers its arm ~0.6-0.8 s after the user stops waving / lowers their hand.
+WAVE_HOLD_S = float(os.environ.get("WORKMODE_WAVE_HOLD_S", "0.8"))
+WAVE_REARM_S = float(os.environ.get("WORKMODE_WAVE_REARM_S", "0.6"))
 AWAY_TIMEOUT_S = float(os.environ.get("WORKMODE_AWAY_TIMEOUT_S", "4.0"))
 POMODORO_SECONDS = int(os.environ.get("WORKMODE_POMODORO_S", "1500"))
 BREAK_SECONDS = int(os.environ.get("WORKMODE_BREAK_S", "300"))
@@ -378,6 +382,28 @@ class WaveDetector:
         self.cooldown_until: float = 0.0
         self.wave_side: str = "right"
         self.wave_ts: float = 0.0
+        self.wave_active: bool = False
+        self._wave_last_osc: float = -1e9
+        self._wave_ended: float = -1e9
+
+    def _oscillating(self, now_mono: float, since: float) -> bool:
+        """True if localized left-right hand oscillation (>= 2 direction reversals) happened after 'since'."""
+        ev = [e for e in self._events if e[0] > since]
+        if len(ev) < 3:
+            return False
+        reversals = 0
+        last_dir = ev[0][1]
+        last_flip_t = ev[0][0]
+        for t_ev, d, _ in ev[1:]:
+            if d != last_dir and (t_ev - last_flip_t) >= 0.08:
+                reversals += 1
+                last_dir = d
+                last_flip_t = t_ev
+        cxs = [e[2] for e in ev]
+        if reversals >= 2 and (max(cxs) - min(cxs)) <= 0.42:
+            self._osc_cx = sum(cxs) / len(cxs)
+            return True
+        return False
 
     def update(
         self,
@@ -411,7 +437,7 @@ class WaveDetector:
                 valid[y0:y1, x0:x1] = False
 
         # Active horizontal/arc motion pixels (allows natural curved hand waves while rejecting vertical nods)
-        active = valid & (np.abs(vx) >= 0.75) & (np.abs(vx) >= np.abs(vy) * 0.65)
+        active = valid & (np.abs(vx) >= 0.75) & (np.abs(vx) >= np.abs(vy) * 1.0)
         cnt = int(np.count_nonzero(active))
         min_px = 8
         max_px = int(self.fw * self.fh * 0.45)
@@ -448,28 +474,26 @@ class WaveDetector:
         while self._events and (now_mono - self._events[0][0]) > 1.6:
             self._events.popleft()
 
-        if now_mono >= self.cooldown_until and len(self._events) >= 3:
-            ev_list = list(self._events)
-            reversals = 0
-            last_dir = ev_list[0][1]
-            last_flip_t = ev_list[0][0]
-            for t_ev, d, _ in ev_list[1:]:
-                if d != last_dir and (t_ev - last_flip_t) >= 0.08:
-                    reversals += 1
-                    last_dir = d
-                    last_flip_t = t_ev
-            cxs = [e[2] for e in ev_list]
-            cx_spread = max(cxs) - min(cxs)
-            if reversals >= 2 and cx_spread <= 0.42:
-                avg_cx = sum(cxs) / len(cxs)
+        if self.wave_active:
+            # Keep waving only while fresh oscillation keeps arriving; otherwise recede promptly.
+            if self._oscillating(now_mono, self._wave_last_osc):
+                self._wave_last_osc = now_mono
+                self.wave_until = now_mono + WAVE_HOLD_S
+            if now_mono >= self.wave_until:
+                self.wave_active = False
+                self._wave_ended = now_mono
+                self._events.clear()
+        elif now_mono >= self.cooldown_until and (now_mono - self._wave_ended) >= WAVE_REARM_S:
+            if self._oscillating(now_mono, -1e18):
                 # Viewer-POV side: camera right (cx > 0.5) is viewer's left
-                self.wave_side = "left" if avg_cx > 0.5 else "right"
-                self.wave_until = now_mono + 3.2
-                self.cooldown_until = now_mono + 3.4
+                self.wave_side = "left" if self._osc_cx > 0.5 else "right"
+                self.wave_active = True
+                self._wave_last_osc = now_mono
+                self.wave_until = now_mono + WAVE_HOLD_S
                 self.wave_ts = time.time()
                 self._events.clear()
 
-        return (now_mono < self.wave_until), self.wave_side
+        return self.wave_active, self.wave_side
 
 
 class VisionTracker:
