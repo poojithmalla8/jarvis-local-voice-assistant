@@ -631,7 +631,7 @@ func run(ctx context.Context, sock string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := c.PutImage(ctx, "bg", b); err != nil {
+		if _, err := putImageT(ctx, c, "bg", b); err != nil {
 			return err
 		}
 		st.mu.Lock()
@@ -651,17 +651,17 @@ func run(ctx context.Context, sock string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := c.PutImage(ctx, "wm_bg", b); err != nil {
+		if _, err := putImageT(ctx, c, "wm_bg", b); err != nil {
 			return err
 		}
 		// Seed initial placeholder preview so wm_preview slot is always valid
 		if initEyes, err := RenderRobotEyesJPEG(EyeOpts{Width: 360, Height: 240, Mood: MoodFocused, WorkBanner: true}); err == nil {
-			_, _ = c.PutImage(ctx, "wm_eyes", initEyes)
+			_, _ = putImageT(ctx, c, "wm_eyes", initEyes)
 		}
 		if prev, err := fetchVisionPreview(ctx, hc, vBase); err == nil {
-			_, _ = c.PutImage(ctx, "wm_preview", prev)
+			_, _ = putImageT(ctx, c, "wm_preview", prev)
 		} else if ph, err := RenderRobotEyesJPEG(EyeOpts{Width: 280, Height: 168, Mood: MoodAway}); err == nil {
-			_, _ = c.PutImage(ctx, "wm_preview", ph)
+			_, _ = putImageT(ctx, c, "wm_preview", ph)
 		}
 		st.mu.Lock()
 		st.wmBGSet = true
@@ -693,6 +693,52 @@ func run(ctx context.Context, sock string) error {
 	}
 	defer syncAwake(false)
 
+	// v0.5.1: one pacer for every robot image upload (see frame_pacer.go).
+	pacer := &framePacer{}
+	var paceLogAt time.Time
+
+	// robotPaceNow picks the cap for the current situation.
+	robotPaceNow := func(now time.Time) time.Duration {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return robotPaceInterval(st.voiceBusyLocked(now), st.vision.PersonPresent, st.vision.WaveDetected)
+	}
+
+	// drawRobot renders and uploads one robot frame for the screensaver / Work Mode robot, subject
+	// to the unified pacer. It returns false when the frame was deferred (cap) or skipped (unchanged).
+	drawRobot := func(now time.Time, mode uiMode) bool {
+		if !pacer.ready(now, robotPaceNow(now)) {
+			pacer.paced++
+			return false
+		}
+		opts := st.computeEyeOpts(now, mode)
+		key := robotKeyFor(opts)
+		if !pacer.changed(key) {
+			pacer.skipped++
+			return false
+		}
+		img, err := RenderRobotEyesJPEG(opts)
+		if err != nil {
+			return false
+		}
+		slot := "robot_bg"
+		if mode == modeWork {
+			slot = "wm_eyes"
+		}
+		if _, err := putImageT(ctx, c, slot, img); err != nil {
+			rpcWarnf("PutImage "+slot, err)
+			return false
+		}
+		pacer.note(now, key)
+		if now.Sub(paceLogAt) >= 10*time.Minute {
+			if !paceLogAt.IsZero() {
+				log.Printf("robot frames: drawn=%d skipped_unchanged=%d deferred_by_cap=%d", pacer.drawn, pacer.skipped, pacer.paced)
+			}
+			paceLogAt = now
+		}
+		return true
+	}
+
 	pushScene := func(forceScene bool) {
 		if !st.shouldAnimate() {
 			syncAwake(false)
@@ -707,19 +753,14 @@ func run(ctx context.Context, sock string) error {
 			if err := putBG(now); err != nil {
 				log.Printf("putBG error: %v", err)
 			}
+			pacer.reset() // robot is not on screen; redraw it fresh when it returns
 		case modeWork:
 			if err := ensureWorkBG(); err != nil {
 				log.Printf("ensureWorkBG error: %v", err)
 			}
-			opts := st.computeEyeOpts(now, modeWork)
-			if img, err := RenderRobotEyesJPEG(opts); err == nil {
-				_, _ = c.PutImage(ctx, "wm_eyes", img)
-			}
+			drawRobot(now, modeWork)
 		case modeScreensaver:
-			opts := st.computeEyeOpts(now, modeScreensaver)
-			if img, err := RenderRobotEyesJPEG(opts); err == nil {
-				_, _ = c.PutImage(ctx, "robot_bg", img)
-			}
+			drawRobot(now, modeScreensaver)
 		}
 
 		sig := st.sceneSignature(now, mode)
@@ -728,8 +769,8 @@ func run(ctx context.Context, sock string) error {
 		st.mu.Unlock()
 		if needScene {
 			scene := st.buildScene(now)
-			if err := c.SetScene(ctx, addonapi.OnPage, scene); err != nil {
-				log.Printf("SetScene error: %v", err)
+			if err := setSceneT(ctx, c, addonapi.OnPage, scene); err != nil {
+				rpcWarnf("SetScene", err)
 			} else {
 				st.mu.Lock()
 				st.lastSceneSig = sig
@@ -745,8 +786,8 @@ func run(ctx context.Context, sock string) error {
 
 	// v0.5.0: no turn-pack upload. Drop the v0.4.0 Concept B pack (frees ~7.9 MiB of TECHO5 RAM)
 	// so TECHO5 draws only its own top cue band + captions over the live home-page robot.
-	if err := c.ClearTurnPack(ctx); err != nil {
-		log.Printf("ClearTurnPack: %v", err)
+	if err := clearTurnPackT(ctx, c); err != nil {
+		rpcWarnf("ClearTurnPack", err)
 	} else {
 		log.Printf("cleared old turn-style pack (in-place robot expressions via voice.events)")
 	}
@@ -841,6 +882,7 @@ func run(ctx context.Context, sock string) error {
 			}
 			if st.onVoiceEvent(vev.State, time.Now()) {
 				log.Printf("voice phase: %s", vev.State)
+				pacer.lastKey.valid = false // new pose must be drawn (still subject to the frame cap)
 				if st.shouldAnimate() {
 					pushScene(true)
 				}
@@ -850,11 +892,15 @@ func run(ctx context.Context, sock string) error {
 			st.mu.Lock()
 			vChanged := st.voiceTickLocked(time.Now())
 			st.mu.Unlock()
-			if vChanged && st.shouldAnimate() {
-				pushScene(true)
+			if vChanged {
+				pacer.lastKey.valid = false // done smile ended / page restored: redraw
+				if st.shouldAnimate() {
+					pushScene(true)
+				}
 			}
 			if !st.shouldAnimate() {
 				syncAwake(false)
+				pacer.reset() // screen off: draw the robot fresh when the screen comes back
 				continue
 			}
 			now := time.Now()
@@ -882,7 +928,7 @@ func run(ctx context.Context, sock string) error {
 				continue
 			}
 			if jpg, err := fetchVisionPreview(ctx, hc, vBase); err == nil {
-				_, _ = c.PutImage(ctx, "wm_preview", jpg)
+				_, _ = putImageT(ctx, c, "wm_preview", jpg)
 			}
 
 		case <-clockTicker.C:

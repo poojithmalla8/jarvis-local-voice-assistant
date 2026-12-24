@@ -656,7 +656,7 @@ func RenderRobotEyesJPEG(opts EyeOpts) ([]byte, error) {
 	defer liveRenderMu.Unlock()
 	liveRenderImg = renderRobotInto(liveRenderImg, opts)
 	liveRenderBuf.Reset()
-	if err := jpeg.Encode(&liveRenderBuf, liveRenderImg, &jpeg.Options{Quality: 85}); err != nil {
+	if err := jpeg.Encode(&liveRenderBuf, liveRenderImg, &jpeg.Options{Quality: 75}); err != nil {
 		return nil, err
 	}
 	out := make([]byte, liveRenderBuf.Len())

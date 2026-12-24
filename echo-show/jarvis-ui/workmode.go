@@ -182,8 +182,9 @@ func (st *state) computeEyeOpts(now time.Time, m uiMode) EyeOpts {
 		targetX = 0
 		targetY = 0
 	}
-	// Smooth Go-side interpolation at 10 Hz so eye & head motion glides cleanly between vision polls.
-	const gazeLerp = 0.58
+	// v0.5.1: robot frames are paced to <=5 Hz while tracking, so interpolate a little more per
+	// drawn frame (0.68 instead of 0.58 at 10 Hz) to keep gaze motion snappy.
+	const gazeLerp = 0.68
 	st.dispGazeX += (targetX - st.dispGazeX) * gazeLerp
 	st.dispGazeY += (targetY - st.dispGazeY) * gazeLerp
 	if math.Abs(targetX-st.dispGazeX) < 0.004 {

@@ -173,8 +173,8 @@ func TestNoTurnPackUploadInSource(t *testing.T) {
 		t.Fatal("main.go must clear the old turn pack and watch voice.events")
 	}
 	m, _ := os.ReadFile("addon.json")
-	if !strings.Contains(string(m), `"voice.events"`) || !strings.Contains(string(m), `"version": "0.5.0"`) {
-		t.Fatal("addon.json must be 0.5.0 with voice.events")
+	if !strings.Contains(string(m), `"voice.events"`) || !strings.Contains(string(m), `"version": "0.5.1"`) {
+		t.Fatal("addon.json must be 0.5.1 with voice.events")
 	}
 	if strings.Contains(string(m), "voice.transcripts") {
 		t.Fatal("voice.transcripts is not needed: TECHO5 draws captions itself")
