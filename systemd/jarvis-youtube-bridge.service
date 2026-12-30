@@ -1,0 +1,16 @@
+[Unit]
+Description=Jarvis Local YouTube-to-Echo-Show Video Bridge (LAN-only)
+After=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/mnt/ssd/voice-assistant/youtube-bridge
+Environment="PATH=/mnt/ssd/voice-assistant/youtube-bridge/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/usr/bin/python3 /mnt/ssd/voice-assistant/youtube-bridge/server.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

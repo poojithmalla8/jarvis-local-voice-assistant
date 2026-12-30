@@ -1,0 +1,13 @@
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:latest
+    container_name: music-assistant
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      - TZ=America/Los_Angeles
+      - LOG_LEVEL=info
+    volumes:
+      - /mnt/ssd/voice-assistant/music-assistant/data:/data

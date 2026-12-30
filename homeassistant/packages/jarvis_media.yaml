@@ -1,0 +1,225 @@
+# Jarvis Media: AirPlay, Bluetooth A2DP sink, Music Assistant Apple Music
+# playlists, and local YouTube-to-Echo-Show video playback.
+
+rest_command:
+  jarvis_youtube_play:
+    url: http://127.0.0.1:8787/play
+    method: POST
+    content_type: application/json
+    payload: '{{ {"query": query | default(""), "url": url | default(""), "async": true} | tojson }}'
+
+script:
+  jarvis_play_apple_music_playlist:
+    alias: "Jarvis: Play Apple Music playlist"
+    icon: mdi:music-box-multiple
+    fields:
+      playlist:
+        description: "Playlist name"
+        example: "Workout"
+      shuffle:
+        description: "Enable shuffle"
+        default: true
+    sequence:
+      - variables:
+          ma_players: >-
+            {{ states.media_player
+               | selectattr('attributes.mass_player_type', 'defined')
+               | map(attribute='entity_id') | list }}
+          target_ma: >-
+            {% set jarvis_ma = ma_players | select('search', 'jarvis') | list %}
+            {{ jarvis_ma[0] if jarvis_ma else (ma_players[0] if ma_players else '') }}
+          do_shuffle: "{{ shuffle | default(true) | bool }}"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ target_ma != '' }}"
+            sequence:
+              - action: media_player.shuffle_set
+                target:
+                  entity_id: "{{ target_ma }}"
+                data:
+                  shuffle: "{{ do_shuffle }}"
+              - action: music_assistant.play_media
+                target:
+                  entity_id: "{{ target_ma }}"
+                data:
+                  media_type: playlist
+                  media_id: "{{ playlist }}"
+                  enqueue: replace
+        default:
+          - action: notify.mobile_app_YOUR_IPHONE
+            data:
+              title: "Play on Jarvis (Apple Music)"
+              message: "Tap to play {{ playlist }}{% if do_shuffle %} on shuffle{% endif %} via AirPlay."
+              data:
+                url: "shortcuts://run-shortcut?name=JarvisPlayAppleMusic&input={{ (playlist ~ '|' ~ ('shuffle' if do_shuffle else 'normal')) | urlencode }}"
+
+  jarvis_play_youtube_url:
+    alias: "Jarvis: Play YouTube URL on Echo Show"
+    icon: mdi:youtube
+    fields:
+      url:
+        description: "YouTube URL"
+      query:
+        description: "Optional search query"
+    sequence:
+      - action: rest_command.jarvis_youtube_play
+        data:
+          url: "{{ url | default('') }}"
+          query: "{{ query | default('') }}"
+
+intent_script:
+  JarvisPlayAppleMusicPlaylist:
+    action:
+      - action: script.jarvis_play_apple_music_playlist
+        data:
+          playlist: "{{ playlist }}"
+          shuffle: true
+    speech:
+      text: >-
+        {% set ma_players = states.media_player | selectattr('attributes.mass_player_type', 'defined') | list %}
+        {% if ma_players | length > 0 %}
+          Playing your {{ playlist }} playlist on shuffle on Jarvis.
+        {% else %}
+          I sent a notification to your iPhone to start your {{ playlist }} playlist on shuffle. Once you sign in to Apple Music in Music Assistant, I can start it hands-free directly on Jarvis.
+        {% endif %}
+
+  JarvisMediaPause:
+    action:
+      - variables:
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'playing') | map(attribute='entity_id') | list }}"
+          target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
+      - action: media_player.media_pause
+        target:
+          entity_id: "{{ target_player }}"
+    speech:
+      text: "Paused."
+
+  JarvisMediaResume:
+    action:
+      - variables:
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'paused') | map(attribute='entity_id') | list }}"
+          target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
+      - action: media_player.media_play
+        target:
+          entity_id: "{{ target_player }}"
+    speech:
+      text: "Resumed."
+
+  JarvisMediaNext:
+    action:
+      - variables:
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
+      - action: media_player.media_next_track
+        target:
+          entity_id: "{{ target_player }}"
+    speech:
+      text: "Next track."
+
+  JarvisMediaPrevious:
+    action:
+      - variables:
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
+      - action: media_player.media_previous_track
+        target:
+          entity_id: "{{ target_player }}"
+    speech:
+      text: "Previous track."
+
+  JarvisMediaStop:
+    action:
+      - variables:
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
+      - action: media_player.media_stop
+        target:
+          entity_id: "{{ target_player }}"
+    speech:
+      text: "Stopped the music."
+
+  JarvisNowPlaying:
+    speech:
+      text: >-
+        {% set st = states('sensor.bedroom_jarvis_now_playing_state') %}
+        {% set title = states('sensor.bedroom_jarvis_now_playing_title') %}
+        {% set artist = states('sensor.bedroom_jarvis_now_playing_artist') %}
+        {% set src = states('sensor.bedroom_jarvis_now_playing_source') %}
+        {% if st in ['playing', 'paused'] and title %}
+          {% if artist %}
+            Currently {{ st }} {{ title }} by {{ artist }}{% if src %} from {{ src }}{% endif %}.
+          {% else %}
+            Currently {{ st }} {{ title }}{% if src %} from {{ src }}{% endif %}.
+          {% endif %}
+        {% elif st in ['playing', 'paused'] and src %}
+          Currently {{ st }} audio from {{ src }}.
+        {% else %}
+          Nothing is playing on Jarvis right now.
+        {% endif %}
+
+  JarvisConnectPhoneBluetooth:
+    action:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_jarvis_bluetooth_phone
+    speech:
+      text: "Bluetooth pairing is open for two minutes. Select Jarvis in your phone's Bluetooth settings."
+
+  JarvisReconnectPhoneBluetooth:
+    action:
+      - action: button.press
+        target:
+          entity_id: button.bedroom_jarvis_bluetooth_reconnect_phone
+    speech:
+      text: "Reconnecting to your phone over Bluetooth."
+
+  JarvisDisconnectPhoneBluetooth:
+    action:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_jarvis_bluetooth_phone
+    speech:
+      text: "Disconnected Bluetooth phone."
+
+  JarvisAirPlayOn:
+    action:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bedroom_jarvis_airplay
+    speech:
+      text: "AirPlay is on. Select Jarvis from your iPhone."
+
+  JarvisAirPlayOff:
+    action:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bedroom_jarvis_airplay
+    speech:
+      text: "AirPlay is off."
+
+  JarvisPlayYouTube:
+    action:
+      - action: rest_command.jarvis_youtube_play
+        data:
+          query: "{{ yt_query }}"
+    speech:
+      text: "Loading {{ yt_query }} from YouTube on the Echo Show."
+
+  JarvisPauseVideo:
+    action:
+      - action: esphome.jarvis_pause_video
+    speech:
+      text: "Video paused."
+
+  JarvisResumeVideo:
+    action:
+      - action: esphome.jarvis_resume_video
+    speech:
+      text: "Video resumed."
+
+  JarvisStopVideo:
+    action:
+      - action: esphome.jarvis_stop_video
+    speech:
+      text: "Stopped the video."

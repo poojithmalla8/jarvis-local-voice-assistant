@@ -1,0 +1,95 @@
+language: "en"
+lists:
+  playlist:
+    wildcard: true
+  yt_query:
+    wildcard: true
+
+intents:
+  JarvisPlayAppleMusicPlaylist:
+    data:
+      - sentences:
+          - "[hey] [jarvis] play [my] {playlist} playlist [with shuffle | on shuffle | shuffled] [on apple music]"
+          - "[hey] [jarvis] shuffle [my] {playlist} playlist [on apple music]"
+          - "[hey] [jarvis] play [my] {playlist} on apple music [with shuffle | on shuffle | shuffled]"
+          - "[hey] [jarvis] shuffle [my] {playlist} on apple music"
+
+  JarvisMediaPause:
+    data:
+      - sentences:
+          - "[hey] [jarvis] pause [the] (music | song | audio | track)"
+
+  JarvisMediaResume:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (resume | continue | unpause) [the] (music | song | audio | track)"
+
+  JarvisMediaNext:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (next | skip [this | the]) (song | track)"
+
+  JarvisMediaPrevious:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (previous | last) (song | track)"
+
+  JarvisMediaStop:
+    data:
+      - sentences:
+          - "[hey] [jarvis] stop [the] (music | song | audio | playback)"
+
+  JarvisNowPlaying:
+    data:
+      - sentences:
+          - "[hey] [jarvis] what (song | track | music) is playing [right now]"
+          - "[hey] [jarvis] what's playing [right now]"
+
+  JarvisConnectPhoneBluetooth:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (connect | pair) [my] phone [over bluetooth | to bluetooth]"
+          - "[hey] [jarvis] (pair | start | enable) bluetooth [pairing]"
+
+  JarvisReconnectPhoneBluetooth:
+    data:
+      - sentences:
+          - "[hey] [jarvis] reconnect [my] phone [over bluetooth]"
+
+  JarvisDisconnectPhoneBluetooth:
+    data:
+      - sentences:
+          - "[hey] [jarvis] disconnect [my] (phone | bluetooth)"
+          - "[hey] [jarvis] turn off bluetooth [phone]"
+
+  JarvisAirPlayOn:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (turn on | enable) airplay"
+
+  JarvisAirPlayOff:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (turn off | disable) airplay"
+
+  JarvisPlayYouTube:
+    data:
+      - sentences:
+          - "[hey] [jarvis] play {yt_query} on youtube"
+          - "[hey] [jarvis] play youtube {yt_query}"
+          - "[hey] [jarvis] watch {yt_query} on youtube"
+
+  JarvisPauseVideo:
+    data:
+      - sentences:
+          - "[hey] [jarvis] pause [the] video"
+
+  JarvisResumeVideo:
+    data:
+      - sentences:
+          - "[hey] [jarvis] (resume | continue | unpause) [the] video"
+
+  JarvisStopVideo:
+    data:
+      - sentences:
+          - "[hey] [jarvis] stop [the] video"
