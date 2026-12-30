@@ -47,6 +47,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+/echo-show/jarvis-ui/jarvis-ui
 jarvis-ui-amd64
 jarvis-ui-arm
 dist/
