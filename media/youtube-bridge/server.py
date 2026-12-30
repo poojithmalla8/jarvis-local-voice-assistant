@@ -20,9 +20,9 @@ from pathlib import Path
 
 HOST = os.environ.get("BRIDGE_HOST", "0.0.0.0")
 PORT = int(os.environ.get("BRIDGE_PORT", "8787"))
-LAN_BASE_URL = os.environ.get("LAN_BASE_URL", "http://<BEELINK_LAN_IP>:8787")
+LAN_BASE_URL = os.environ.get("LAN_BASE_URL", "http://192.168.1.195:8787")
 HA_URL = os.environ.get("HA_URL", "http://127.0.0.1:8123")
-TOKEN_FILE = os.environ.get("HA_TOKEN_FILE", "/home/YOUR_USER/pi-setup/voice-gate-token.txt")
+TOKEN_FILE = os.environ.get("HA_TOKEN_FILE", "/home/tinku/pi-setup/voice-gate-token.txt")
 YTDLP_BIN = os.environ.get("YTDLP_BIN", "/mnt/ssd/voice-assistant/youtube-bridge/venv/bin/yt-dlp")
 CACHE_DIR = Path(os.environ.get("CACHE_DIR", "/mnt/ssd/voice-assistant/youtube-bridge/cache"))
 MAX_CACHE_FILES = 3
@@ -237,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._send_json(200, {"ok": True, "last": _LAST_STATUS})
             return
-        if self.path in ("/", "/watch"):
+        if self.path.split("?")[0].rstrip("/") in ("", "/watch", "/play"):
             raw = WATCH_HTML.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
