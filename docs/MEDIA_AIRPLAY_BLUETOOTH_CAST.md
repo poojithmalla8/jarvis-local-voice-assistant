@@ -8,7 +8,7 @@ This guide covers the local, zero-cost media setup for the bedroom Echo Show 5 r
 |---|---|---|
 | **AirPlay 2 Audio** | Native TECHO5 receiver (`switch.bedroom_jarvis_airplay`, `switch.bedroom_jarvis_airplay_2`, `switch.bedroom_jarvis_airplay_sets_the_volume`) | Active |
 | **Now Playing Screen** | Native TECHO5 Full-Page Now Playing (`select.bedroom_jarvis_now_playing = Full page`) layering automatically over `jarvis-ui` | Active |
-| **Apple Music Voice Playlists (Shuffle)** | Local **Music Assistant** Docker server (Sendspin auto-connected to Echo Show) + HA `packages/jarvis_media.yaml` intents, with HA Companion App iOS Shortcut fallback | Apple Music added; Home Assistant still needs to connect to Music Assistant |
+| **Apple Music Voice Playlists (Shuffle)** | Local **Music Assistant** Docker server (Sendspin auto-connected to Echo Show) + HA `packages/jarvis_media.yaml` intents, with HA Companion App iOS Shortcut fallback | Active: Apple Music synced and Home Assistant connected; playlist intent targets `media_player.bedroom_jarvis` |
 | **Bluetooth A2DP Sink** | Native TECHO5 `switch.bedroom_jarvis_bluetooth_phone` (on-demand 2-minute pairing window via voice or HA) | Active |
 | **YouTube on Echo Show** | Native TECHO5 H.264 720p Video (`switch.bedroom_jarvis_video`, `esphome.jarvis_play_video`) + local LAN-only `jarvis-youtube-bridge.service` (`yt-dlp` + `deno`) | Active |
 
@@ -31,9 +31,9 @@ This guide covers the local, zero-cost media setup for the bedroom Echo Show 5 r
 3. **Hands-free Apple Music voice playlists ("Hey Jarvis, play my <name> playlist on shuffle"):**
    - Apple Music has been added to Music Assistant at `http://<BEELINK_LAN_IP>:8095`. No paid Apple Developer account is required; the Apple Music authorization lasts about 180 days.
    - Wait for the initial library sync to finish and check **Library → Playlists** in Music Assistant.
-   - On home Wi-Fi, open Home Assistant at `http://<BEELINK_LAN_IP>:8123` → **Settings → Devices & Services → Add Integration → Music Assistant**. Enter `http://<BEELINK_LAN_IP>:8095`, then sign in to Music Assistant with your local Music Assistant account and approve the connection.
+   - Home Assistant is connected to Music Assistant (added Dec 30, 2026). The Echo appears as `media_player.bedroom_jarvis`. If the integration ever needs to be added again: on home Wi-Fi, open Home Assistant at `http://<BEELINK_LAN_IP>:8123` → **Settings → Devices & Services → Add Integration → Music Assistant**, enter `http://<BEELINK_LAN_IP>:8095`, sign in with the local Music Assistant account, and approve.
    - Verify that the Music Assistant player for **Jarvis** appears in Home Assistant. Playlist commands then play through `music_assistant.play_media` with shuffle and target only Jarvis.
-   - *(Optional fallback while Home Assistant is not connected)*: Create an Apple Shortcut named `JarvisPlayAppleMusic` that splits Shortcut Input by `|`, gets the playlist from Apple Music, sets Playback Destination to **Jarvis**, and plays with Shuffle enabled.
+   - *(Optional fallback if Home Assistant is not connected)*: Create an Apple Shortcut named `JarvisPlayAppleMusic` that splits Shortcut Input by `|`, gets the playlist from Apple Music, sets Playback Destination to **Jarvis**, and plays with Shuffle enabled.
 4. **YouTube on Echo Show:**
    - Open `http://<BEELINK_LAN_IP>:8787/watch` on home Wi-Fi to paste any YouTube URL or search query, OR create a 2-action iOS Share Sheet Shortcut (**Receive URLs from Share Sheet** → **Get Contents of URL** `POST http://<BEELINK_LAN_IP>:8787/play` with JSON `{"url": Shortcut Input}`).
    - Or say: *"Hey Jarvis, play <topic> on YouTube"*, *"Hey Jarvis, pause the video"*, *"Hey Jarvis, stop the video"*.
