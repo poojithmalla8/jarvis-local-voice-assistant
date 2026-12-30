@@ -140,33 +140,6 @@ func parseNum(s string, fallback int) int {
 	return fallback
 }
 
-func formatAlarmTime(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" || s == "unknown" || s == "unavailable" {
-		return "8:30 AM"
-	}
-	parts := strings.Split(s, ":")
-	if len(parts) < 2 {
-		return s
-	}
-	h, err1 := strconv.Atoi(parts[0])
-	m, err2 := strconv.Atoi(parts[1])
-	if err1 != nil || err2 != nil {
-		return s
-	}
-	ampm := "AM"
-	if h >= 12 {
-		ampm = "PM"
-		if h > 12 {
-			h -= 12
-		}
-	}
-	if h == 0 {
-		h = 12
-	}
-	return fmt.Sprintf("%d:%02d %s", h, m, ampm)
-}
-
 func (st *state) applyHA(ev addonapi.HAState) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -364,17 +337,7 @@ func (st *state) buildDashboardScene(now time.Time) addonapi.Block {
 	calLabel := fmt.Sprintf("%s / %s kcal", formatInt(st.calories), formatInt(st.caloriesGoal))
 	mealText := "Last: " + truncate(st.lastMeal, 34)
 
-	alarmLabel := "Alarm " + formatAlarmTime(st.alarmTime)
-	if !st.alarmEnabled && !st.alarmRinging {
-		alarmLabel += " (Off)"
-	}
-	if st.alarmRinging {
-		q := st.alarmQ
-		if q == "" {
-			q = "Solve"
-		}
-		alarmLabel = "ALARM: " + q + " = ?"
-	}
+	alarmLabel := "Chess alarm"
 
 	lightsLabel := "Lights"
 	if st.lightsOn {
@@ -530,7 +493,7 @@ func (st *state) buildDashboardScene(now time.Time) addonapi.Block {
 			ID:       "btn_alarm",
 			Label:    alarmLabel,
 			Icon:     "mdi:alarm",
-			Selected: st.alarmEnabled || st.alarmRinging,
+			Selected: false,
 		}),
 	}
 
@@ -1049,11 +1012,11 @@ func handleTouch(ctx context.Context, c *addonapi.Client, hc *http.Client, vBase
 	case id == "btn_alarm":
 		st.mu.Lock()
 		st.lastDashboardTouch = now
-		ringing := st.alarmRinging
 		st.mu.Unlock()
-		if !ringing {
-			err = c.HACall(ctx, "input_boolean.toggle", []string{"input_boolean.jarvis_alarm_enabled"}, nil)
-		}
+		// The math puzzle alarm was replaced by the chess-alarm add-on (2026-12-30).
+		// Opening it through Home Assistant counts as a person asking, so the
+		// chess-alarm page comes up on the Echo Show.
+		err = c.HACall(ctx, "script.jarvis_chess_alarm_show", nil, nil)
 	}
 	if err != nil {
 		log.Printf("handleTouch(%s) error: %v", id, err)

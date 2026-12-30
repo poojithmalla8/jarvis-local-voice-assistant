@@ -66,13 +66,6 @@ input_number:
     unit_of_measurement: "kcal"
     mode: box
     icon: mdi:silverware-fork-knife
-  jarvis_alarm_answer:
-    name: "Jarvis Alarm Answer"
-    min: 0
-    max: 999
-    step: 1
-    mode: box
-    icon: mdi:calculator
 
 input_boolean:
   jarvis_quest_pushups:
@@ -87,12 +80,6 @@ input_boolean:
   jarvis_quest_run:
     name: "Daily Quest: Run / Walk"
     icon: mdi:run
-  jarvis_alarm_enabled:
-    name: "Jarvis Puzzle Alarm"
-    icon: mdi:alarm
-  jarvis_alarm_ringing:
-    name: "Jarvis Alarm Ringing"
-    icon: mdi:alarm-light
 
 input_text:
   jarvis_last_meal:
@@ -100,19 +87,6 @@ input_text:
     max: 120
     initial: "None logged yet"
     icon: mdi:food
-  jarvis_alarm_question:
-    name: "Jarvis Alarm Question"
-    max: 64
-    initial: ""
-    icon: mdi:help-circle
-
-input_datetime:
-  jarvis_alarm_time:
-    name: "Jarvis Puzzle Alarm Time"
-    has_date: false
-    has_time: true
-    initial: "08:30:00"
-    icon: mdi:clock-alert
 
 template:
   - trigger:
@@ -288,33 +262,30 @@ script:
             target:
               entity_id: input_boolean.test_light
 
-  jarvis_trigger_puzzle_alarm:
-    alias: "Jarvis: Trigger Puzzle Alarm"
+  # Chess alarm (chess-alarm TECHO5 add-on) replaced the math puzzle alarm on 2026-12-30.
+  # Calling the add-on command from Home Assistant counts as a person asking, so the
+  # chess-alarm page (the puzzle) can be brought up on the Echo Show.
+  jarvis_chess_alarm_ring:
+    alias: "Jarvis: Start Chess Alarm on Echo Show"
+    icon: mdi:chess-knight
+    mode: single
     sequence:
-      - variables:
-          a: "{{ range(12, 49) | random }}"
-          b: "{{ range(11, 39) | random }}"
-      - action: input_text.set_value
-        target:
-          entity_id: input_text.jarvis_alarm_question
+      - action: esphome.jarvis_addon_command
         data:
-          value: "{{ a }} + {{ b }}"
-      - action: input_number.set_value
-        target:
-          entity_id: input_number.jarvis_alarm_answer
-        data:
-          value: "{{ a + b }}"
-      - action: input_boolean.turn_on
-        target:
-          entity_id: input_boolean.jarvis_alarm_ringing
+          addon: chess-alarm
+          command: ring
+          args: ""
 
-  jarvis_dismiss_alarm:
-    alias: "Jarvis: Dismiss Puzzle Alarm"
+  jarvis_chess_alarm_show:
+    alias: "Jarvis: Show Chess Alarm on Echo Show"
+    icon: mdi:chess-pawn
+    mode: single
     sequence:
-      - action: input_boolean.turn_off
-        target:
-          entity_id: input_boolean.jarvis_alarm_ringing
-
+      - action: esphome.jarvis_addon_command
+        data:
+          addon: chess-alarm
+          command: show
+          args: ""
 
 
   # Echo Show quick switch between the custom Jarvis Dashboard (jarvis-ui add-on
@@ -420,41 +391,6 @@ automation:
             - input_boolean.jarvis_quest_situps
             - input_boolean.jarvis_quest_run
 
-  - id: jarvis_puzzle_alarm_schedule
-    alias: "Jarvis: Puzzle Alarm Schedule"
-    trigger:
-      - trigger: time
-        at: input_datetime.jarvis_alarm_time
-    condition:
-      - condition: state
-        entity_id: input_boolean.jarvis_alarm_enabled
-        state: "on"
-    action:
-      - action: script.jarvis_trigger_puzzle_alarm
-
-  - id: jarvis_puzzle_alarm_loop
-    alias: "Jarvis: Puzzle Alarm Announcement Loop"
-    mode: single
-    trigger:
-      - trigger: state
-        entity_id: input_boolean.jarvis_alarm_ringing
-        to: "on"
-    action:
-      - repeat:
-          while:
-            - condition: state
-              entity_id: input_boolean.jarvis_alarm_ringing
-              state: "on"
-            - condition: template
-              value_template: "{{ repeat.index <= 20 }}"
-          sequence:
-            - action: assist_satellite.announce
-              target:
-                entity_id: assist_satellite.bedroom_jarvis_assist_satellite
-              data:
-                message: "Good morning Poojith! Wake up! To stop the alarm, say the answer is, followed by what {{ states('input_text.jarvis_alarm_question') }} equals."
-            - delay:
-                seconds: 25
 
 intent_script:
   JarvisLogCalories:
@@ -515,28 +451,10 @@ intent_script:
     speech:
       text: "Added {{ item }} to your daily to-do list."
 
+  # JarvisSolveAlarm (math puzzle alarm) retired 2026-12-30: the chess alarm add-on replaced it.
   JarvisSolveAlarm:
-    action:
-      - choose:
-          - conditions:
-              - condition: state
-                entity_id: input_boolean.jarvis_alarm_ringing
-                state: "on"
-              - condition: template
-                value_template: "{{ (answer | int(-1)) == (states('input_number.jarvis_alarm_answer') | int(-2)) }}"
-            sequence:
-              - action: input_boolean.turn_off
-                target:
-                  entity_id: input_boolean.jarvis_alarm_ringing
     speech:
-      text: >-
-        {% if is_state('input_boolean.jarvis_alarm_ringing', 'off') %}
-          No puzzle alarm is ringing right now.
-        {% elif (answer | int(-1)) == (states('input_number.jarvis_alarm_answer') | int(-2)) %}
-          Correct! Alarm dismissed. Good morning Poojith!
-        {% else %}
-          Not quite. Try again: what is {{ states('input_text.jarvis_alarm_question') }}?
-        {% endif %}
+      text: "The math puzzle alarm has been replaced by the chess alarm. Solve the chess puzzle on the Echo Show screen to stop it."
 
   JarvisGetSteps:
     speech:

@@ -33,10 +33,6 @@
     "input_boolean.jarvis_quest_squats",
     "input_boolean.jarvis_quest_situps",
     "input_boolean.jarvis_quest_run",
-    "input_boolean.jarvis_alarm_enabled",
-    "input_boolean.jarvis_alarm_ringing",
-    "input_text.jarvis_alarm_question",
-    "input_datetime.jarvis_alarm_time",
     "binary_sensor.jarvis_bedroom_lights_on",
     "sensor.jarvis_health_compact",
     "light.bedroom_jarvis_screen",
@@ -51,7 +47,7 @@
     "script.jarvis_add_calories",
     "script.jarvis_add_steps",
     "script.jarvis_toggle_bedroom_devices",
-    "script.jarvis_dismiss_alarm",
+    "script.jarvis_chess_alarm_show",
     "script.jarvis_work_mode_start",
     "script.jarvis_work_mode_forfeit"
   ]

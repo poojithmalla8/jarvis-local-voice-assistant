@@ -151,7 +151,7 @@ short video clip are saved to Nextcloud `Bedroom-Alerts/`. Details: [../away-gua
 | "Jarvis, add 1000 steps" | Adds steps to today's total |
 | "Jarvis, mark my pushups as done" | Completes a daily quest |
 | "Jarvis, add buy milk to my daily to-do list" | Adds an item to the Daily To-Do list |
-| "Jarvis, the answer is 12" | Answers the puzzle alarm |
+| "Jarvis, the answer is 12" | Retired: says the math puzzle alarm was replaced by the chess alarm |
 
 ## Feedback for learning
 
