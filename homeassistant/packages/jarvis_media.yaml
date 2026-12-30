@@ -26,8 +26,8 @@ script:
                | selectattr('attributes.mass_player_type', 'defined')
                | map(attribute='entity_id') | list }}
           target_ma: >-
-            {% set jarvis_ma = ma_players | select('search', 'jarvis') | list %}
-            {{ jarvis_ma[0] if jarvis_ma else (ma_players[0] if ma_players else '') }}
+            {% set jarvis_ma = ma_players | select('search', 'jarvis') | reject('is_state', 'unavailable') | list %}
+            {{ jarvis_ma[0] if jarvis_ma else '' }}
           do_shuffle: "{{ shuffle | default(true) | bool }}"
       - choose:
           - conditions:
@@ -46,6 +46,7 @@ script:
                   media_type: playlist
                   media_id: "{{ playlist }}"
                   enqueue: replace
+                  shuffle: "{{ do_shuffle }}"
         default:
           - action: notify.mobile_app_YOUR_IPHONE
             data:
@@ -77,17 +78,17 @@ intent_script:
           shuffle: true
     speech:
       text: >-
-        {% set ma_players = states.media_player | selectattr('attributes.mass_player_type', 'defined') | list %}
-        {% if ma_players | length > 0 %}
+        {% set jarvis_ma = states.media_player | selectattr('attributes.mass_player_type', 'defined') | map(attribute='entity_id') | select('search', 'jarvis') | reject('is_state', 'unavailable') | list %}
+        {% if jarvis_ma | length > 0 %}
           Playing your {{ playlist }} playlist on shuffle on Jarvis.
         {% else %}
-          I sent a notification to your iPhone to start your {{ playlist }} playlist on shuffle. Once you sign in to Apple Music in Music Assistant, I can start it hands-free directly on Jarvis.
+          I sent a notification to your iPhone to start your {{ playlist }} playlist on shuffle. To start playlists hands-free, connect Music Assistant to Home Assistant and make sure Jarvis is available.
         {% endif %}
 
   JarvisMediaPause:
     action:
       - variables:
-          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'playing') | map(attribute='entity_id') | list }}"
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'playing') | map(attribute='entity_id') | select('search', 'jarvis') | list }}"
           target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
       - action: media_player.media_pause
         target:
@@ -98,7 +99,7 @@ intent_script:
   JarvisMediaResume:
     action:
       - variables:
-          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'paused') | map(attribute='entity_id') | list }}"
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'eq', 'paused') | map(attribute='entity_id') | select('search', 'jarvis') | list }}"
           target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
       - action: media_player.media_play
         target:
@@ -109,7 +110,7 @@ intent_script:
   JarvisMediaNext:
     action:
       - variables:
-          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | select('search', 'jarvis') | list }}"
           target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
       - action: media_player.media_next_track
         target:
@@ -120,7 +121,7 @@ intent_script:
   JarvisMediaPrevious:
     action:
       - variables:
-          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | select('search', 'jarvis') | list }}"
           target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
       - action: media_player.media_previous_track
         target:
@@ -131,7 +132,7 @@ intent_script:
   JarvisMediaStop:
     action:
       - variables:
-          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | list }}"
+          ma_players: "{{ states.media_player | selectattr('attributes.mass_player_type', 'defined') | selectattr('state', 'in', ['playing', 'paused']) | map(attribute='entity_id') | select('search', 'jarvis') | list }}"
           target_player: "{{ ma_players[0] if ma_players else 'media_player.bedroom_jarvis_speaker' }}"
       - action: media_player.media_stop
         target:
