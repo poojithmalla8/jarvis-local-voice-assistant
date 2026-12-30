@@ -49,6 +49,16 @@ BIND_HOST = os.environ.get("WORKMODE_HOST", "0.0.0.0")
 BIND_PORT = int(os.environ.get("WORKMODE_PORT", "8786"))
 CAMERA_DEVICE = os.environ.get("WORKMODE_CAMERA", "/dev/video0")
 YUNET_MODEL = os.environ.get("WORKMODE_YUNET_MODEL", "/mnt/ssd/voice-assistant/workmode/models/face_detection_yunet_2023mar.onnx")
+WAVE_MODEL = os.environ.get("WORKMODE_WAVE_MODEL", "hybrid").strip().lower()
+PALM_MODEL = os.environ.get("WORKMODE_PALM_MODEL", "/mnt/ssd/voice-assistant/workmode/models/palm_detection_mediapipe_2023feb.onnx")
+PALM_THREADS = max(1, int(os.environ.get("WORKMODE_PALM_THREADS", "2")))
+PALM_SCORE_THRESH = float(os.environ.get("WORKMODE_PALM_SCORE", "0.55"))
+YUNET_SKIP = max(1, int(os.environ.get("WORKMODE_YUNET_SKIP", "2")))
+CV_THREADS = max(1, int(os.environ.get("WORKMODE_CV_THREADS", "2")))
+try:
+    cv2.setNumThreads(CV_THREADS)
+except Exception:
+    pass
 CAPTURE_W = int(os.environ.get("WORKMODE_CAPTURE_W", "640"))
 CAPTURE_H = int(os.environ.get("WORKMODE_CAPTURE_H", "360"))
 PROC_W = 480
@@ -525,6 +535,7 @@ class LatencyTracker:
         wave_decision_ms: float,
         state_publish_ms: float,
         expect_echo_poll: bool = True,
+        method: str = "farneback",
     ) -> dict[str, Any]:
         with self.lock:
             self._wave_seq += 1
@@ -541,6 +552,7 @@ class LatencyTracker:
                 "onset_mono_ns": onset_mono_ns,
                 "side": side,
                 "source": source,
+                "method": method,
                 "camera_fps": round(camera_fps, 1),
                 "capture_ms": round(capture_ms, 3) if capture_ms is not None else None,
                 "preprocess_ms": round(preprocess_ms, 3),
@@ -668,6 +680,8 @@ class LatencyTracker:
                 "person_present": state.get("person_present", False),
                 "wave_detected": state.get("wave_detected", False),
                 "wave_side": state.get("wave_side", "right"),
+                "wave_model": state.get("wave_model", "farneback"),
+                "palm_model_loaded": state.get("palm_model_loaded", False),
                 "echo_connected": echo_connected,
                 "echo_last_poll_ago_ms": last_poll_ago_ms,
                 "echo_poll_stats": _pct_stats(poll_list),
@@ -681,15 +695,110 @@ class LatencyTracker:
         }
 
 
-class WaveDetector:
-    """Lightweight local hand-wave detector via Farneback optical-flow horizontal oscillation."""
+def _generate_blazepalm_anchors() -> np.ndarray:
+    """Generate 2016 BlazePalm 192x192 SSD anchors (24x24x2 + 12x12x6)."""
+    anchors: list[tuple[float, float]] = []
+    for y in range(24):
+        for x in range(24):
+            cx = (x + 0.5) / 24.0
+            cy = (y + 0.5) / 24.0
+            anchors.append((cx, cy))
+            anchors.append((cx, cy))
+    for y in range(12):
+        for x in range(12):
+            cx = (x + 0.5) / 12.0
+            cy = (y + 0.5) / 12.0
+            for _ in range(6):
+                anchors.append((cx, cy))
+    return np.array(anchors, dtype=np.float32)
 
-    def __init__(self, width: int, height: int):
+
+class BlazePalmDetector:
+    """Local CPU OpenCV-Zoo BlazePalm ONNX detector via onnxruntime (Apache-2.0)."""
+
+    def __init__(self, model_path: str, threads: int = PALM_THREADS):
+        self.model_path = model_path
+        self.available = False
+        self._sess = None
+        self._in_name = ""
+        self._anchors = _generate_blazepalm_anchors()
+        if not model_path or not os.path.exists(model_path):
+            LOG.info("BlazePalm model not found at %s; using Farneback optical-flow fallback", model_path)
+            return
+        try:
+            import onnxruntime as ort  # type: ignore
+
+            so = ort.SessionOptions()
+            so.intra_op_num_threads = max(1, int(threads))
+            so.inter_op_num_threads = 1
+            so.log_severity_level = 3
+            self._sess = ort.InferenceSession(model_path, sess_options=so, providers=["CPUExecutionProvider"])
+            self._in_name = self._sess.get_inputs()[0].name
+            self.available = True
+            LOG.info("loaded BlazePalm ONNX detector: %s (threads=%d)", model_path, threads)
+        except Exception as e:
+            LOG.warning("BlazePalm ONNX init failed (%s); falling back to Farneback optical flow", e)
+
+    def detect(
+        self,
+        bgr_frame: np.ndarray,
+        score_thresh: float = PALM_SCORE_THRESH,
+        max_palms: int = 4,
+    ) -> list[tuple[float, float, float]]:
+        """Return up to max_palms detected palm centers as (ox_norm, oy_norm, score)."""
+        if not self.available or self._sess is None or bgr_frame is None or bgr_frame.size == 0:
+            return []
+        h0, w0 = bgr_frame.shape[:2]
+        scale = 192.0 / float(max(w0, h0))
+        nw = max(1, int(round(w0 * scale)))
+        nh = max(1, int(round(h0 * scale)))
+        resized = cv2.resize(bgr_frame, (nw, nh), interpolation=cv2.INTER_AREA)
+        pad_x = (192 - nw) // 2
+        pad_y = (192 - nh) // 2
+        canvas = np.zeros((192, 192, 3), dtype=np.uint8)
+        canvas[pad_y : pad_y + nh, pad_x : pad_x + nw] = resized
+        rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).astype(np.float32) * (1.0 / 255.0)
+        outs = self._sess.run(None, {self._in_name: rgb[None, ...]})
+        regs, scores_raw = (outs[0], outs[1]) if outs[0].shape[-1] == 18 else (outs[1], outs[0])
+        logits = scores_raw[0, :, 0]
+        # Fast pre-filter in logit space before sigmoid
+        min_logit = math.log(max(1e-4, score_thresh) / max(1e-4, 1.0 - score_thresh))
+        cand_idx = np.flatnonzero(logits >= min_logit)
+        if cand_idx.size == 0:
+            return []
+        order = cand_idx[np.argsort(logits[cand_idx])[::-1]]
+        palms: list[tuple[float, float, float]] = []
+        for idx in order[:24]:
+            sc = float(1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, float(logits[idx]))))))
+            dx = float(regs[0, idx, 0]) / 192.0
+            dy = float(regs[0, idx, 1]) / 192.0
+            cx = float(self._anchors[idx, 0]) + dx
+            cy = float(self._anchors[idx, 1]) + dy
+            ox = (cx * 192.0 - pad_x) / float(nw)
+            oy = (cy * 192.0 - pad_y) / float(nh)
+            if not (0.0 <= ox <= 1.0 and 0.0 <= oy <= 1.0):
+                continue
+            # Simple center-distance NMS
+            if any(((ox - px) ** 2 + (oy - py) ** 2) < 0.0064 for px, py, _ in palms):
+                continue
+            palms.append((ox, oy, sc))
+            if len(palms) >= max_palms:
+                break
+        return palms
+
+
+class WaveDetector:
+    """Hybrid local hand-wave detector: motion-gated BlazePalm ONNX (1-reversal) + Farneback flow fallback."""
+
+    def __init__(self, width: int, height: int, palm_detector: BlazePalmDetector | None = None):
         self.w = width
         self.h = height
         self.fw = 96
         self.fh = 54
+        self.palm_detector = palm_detector
         self._events: deque[tuple[float, int, float]] = deque(maxlen=24)  # (t, dir, cx_norm)
+        self._palm_pts: deque[tuple[float, float, float]] = deque(maxlen=24)  # (t, ox, oy)
+        self._last_palm_seen: float = -1e9
         self.wave_until: float = 0.0
         self.cooldown_until: float = 0.0
         self.wave_side: str = "right"
@@ -698,7 +807,11 @@ class WaveDetector:
         self._wave_last_osc: float = -1e9
         self._wave_ended: float = -1e9
         self._osc_first_t: float = 0.0
+        self._osc_cx: float = 0.5
+        self._palm_osc_first_t: float = 0.0
+        self._palm_osc_cx: float = 0.5
         self.last_wave_first_motion_mono: float = 0.0
+        self.last_wave_method: str = "farneback"
 
     def _oscillating(self, now_mono: float, since: float) -> bool:
         """True if localized left-right hand oscillation (>= 2 direction reversals) happened after 'since'."""
@@ -720,12 +833,80 @@ class WaveDetector:
             return True
         return False
 
+    def _palm_oscillating(self, now_mono: float, since: float) -> bool:
+        """True if a tracked palm completed >= 1 clean localized horizontal reversal after 'since'."""
+        pts = [p for p in self._palm_pts if p[0] > since]
+        if len(pts) < 3:
+            return False
+        min_travel = 0.032
+        min_flip_dt = 0.075
+        max_flip_dt = 0.55
+        anchor_t, anchor_x, anchor_y = pts[0]
+        cur_dir = 0
+        peak_t, peak_x, peak_y = anchor_t, anchor_x, anchor_y
+        first_motion_t = anchor_t
+        for t, x, y in pts[1:]:
+            if cur_dir == 0:
+                dx0 = x - anchor_x
+                dy0 = y - anchor_y
+                if abs(dx0) >= min_travel and abs(dx0) >= abs(dy0) * 1.15:
+                    cur_dir = 1 if dx0 > 0 else -1
+                    peak_t, peak_x, peak_y = t, x, y
+                    first_motion_t = anchor_t
+                elif abs(dy0) > abs(dx0) * 1.5 and abs(dy0) >= min_travel:
+                    anchor_t, anchor_x, anchor_y = t, x, y
+            else:
+                if (cur_dir > 0 and x > peak_x) or (cur_dir < 0 and x < peak_x):
+                    peak_t, peak_x, peak_y = t, x, y
+                else:
+                    ret_dx = x - peak_x
+                    ret_dy = y - peak_y
+                    if (
+                        ((cur_dir > 0 and ret_dx <= -min_travel) or (cur_dir < 0 and ret_dx >= min_travel))
+                        and abs(ret_dx) >= abs(ret_dy) * 1.15
+                        and (t - first_motion_t) >= min_flip_dt
+                        and (t - peak_t) <= max_flip_dt
+                    ):
+                        xs = [p[1] for p in pts]
+                        if (max(xs) - min(xs)) <= 0.42:
+                            self._palm_osc_cx = sum(xs) / len(xs)
+                            self._palm_osc_first_t = first_motion_t
+                            return True
+        return False
+
+    def _select_palm(
+        self,
+        palms: list[tuple[float, float, float]],
+        face_box: tuple[int, int, int, int] | None,
+    ) -> tuple[float, float, float] | None:
+        """Pick the tracked palm outside the core face box, preferring continuity."""
+        filtered: list[tuple[float, float, float]] = []
+        for ox, oy, sc in palms:
+            if oy > 0.85:
+                continue
+            if face_box is not None:
+                fx, fy, fw, fh = face_box
+                px, py = ox * self.w, oy * self.h
+                if fx <= px <= (fx + fw) and fy <= py <= (fy + fh):
+                    continue
+            filtered.append((ox, oy, sc))
+        if not filtered:
+            return None
+        if self._palm_pts:
+            _, lx, ly = self._palm_pts[-1]
+            nearest = min(filtered, key=lambda p: (p[0] - lx) ** 2 + (p[1] - ly) ** 2)
+            if abs(nearest[0] - lx) <= 0.25 and abs(nearest[1] - ly) <= 0.25:
+                return nearest
+        return filtered[0]
+
     def update(
         self,
         prev_gray: np.ndarray,
         cur_gray: np.ndarray,
         face_box: tuple[int, int, int, int] | None,
         now_mono: float,
+        bgr_frame: np.ndarray | None = None,
+        person_present: bool = True,
     ) -> tuple[bool, str]:
         roi_h = int(self.h * 0.82)
         p_small = cv2.resize(prev_gray[:roi_h, :], (self.fw, self.fh), interpolation=cv2.INTER_AREA)
@@ -784,22 +965,55 @@ class WaveDetector:
                     cx_norm = 0.5 * (px_mean + nx_mean)
                     direction = 1 if dx > 0 else -1
                     self._events.append((now_mono, direction, cx_norm))
+                    recorded = True
 
-        # Prune samples older than 1.6s
+        # Motion-gated BlazePalm ONNX fast-path (0 ms CPU when idle/still; 1-reversal confirmation when waving)
+        had_motion = recorded or (cnt >= min_px)
+        if (
+            self.palm_detector is not None
+            and self.palm_detector.available
+            and bgr_frame is not None
+            and WAVE_MODEL != "farneback"
+            and (person_present or self.wave_active or had_motion)
+            and (had_motion or self.wave_active or (now_mono - self._last_palm_seen) <= 1.5)
+        ):
+            palms = self.palm_detector.detect(bgr_frame)
+            chosen = self._select_palm(palms, face_box)
+            if chosen is not None:
+                ox, oy, _ = chosen
+                if self._palm_pts and abs(ox - self._palm_pts[-1][1]) > 0.25:
+                    self._palm_pts.clear()
+                self._palm_pts.append((now_mono, ox, oy))
+                self._last_palm_seen = now_mono
+
+        # Prune stale samples
         while self._events and (now_mono - self._events[0][0]) > 1.6:
             self._events.popleft()
+        while self._palm_pts and (now_mono - self._palm_pts[0][0]) > 1.0:
+            self._palm_pts.popleft()
 
         if self.wave_active:
             # Keep waving only while fresh oscillation keeps arriving; otherwise recede promptly.
-            if self._oscillating(now_mono, self._wave_last_osc):
+            if self._palm_oscillating(now_mono, self._wave_last_osc) or self._oscillating(now_mono, self._wave_last_osc):
                 self._wave_last_osc = now_mono
                 self.wave_until = now_mono + WAVE_HOLD_S
             if now_mono >= self.wave_until:
                 self.wave_active = False
                 self._wave_ended = now_mono
                 self._events.clear()
+                self._palm_pts.clear()
         elif now_mono >= self.cooldown_until and (now_mono - self._wave_ended) >= WAVE_REARM_S:
-            if self._oscillating(now_mono, -1e18):
+            if self._palm_oscillating(now_mono, -1e18):
+                self.wave_side = "left" if self._palm_osc_cx > 0.5 else "right"
+                self.wave_active = True
+                self._wave_last_osc = now_mono
+                self.wave_until = now_mono + WAVE_HOLD_S
+                self.wave_ts = time.time()
+                self.last_wave_first_motion_mono = self._palm_osc_first_t
+                self.last_wave_method = "blazepalm"
+                self._events.clear()
+                self._palm_pts.clear()
+            elif self._oscillating(now_mono, -1e18):
                 # Viewer-POV side: camera right (cx > 0.5) is viewer's left
                 self.wave_side = "left" if self._osc_cx > 0.5 else "right"
                 self.wave_active = True
@@ -807,7 +1021,9 @@ class WaveDetector:
                 self.wave_until = now_mono + WAVE_HOLD_S
                 self.wave_ts = time.time()
                 self.last_wave_first_motion_mono = self._osc_first_t
+                self.last_wave_method = "farneback"
                 self._events.clear()
+                self._palm_pts.clear()
 
         return self.wave_active, self.wave_side
 
@@ -836,7 +1052,12 @@ class VisionTracker:
         self.face_frontal = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_frontalface_default.xml"))
         self.face_profile = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_profileface.xml"))
         self.eye_cascade = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_eye.xml"))
-        self.wave_detector = WaveDetector(PROC_W, PROC_H)
+        self.palm_detector = BlazePalmDetector(PALM_MODEL, threads=PALM_THREADS) if WAVE_MODEL != "farneback" else None
+        self.wave_model_active = "hybrid:blazepalm+farneback" if (self.palm_detector is not None and self.palm_detector.available) else "farneback"
+        self.wave_detector = WaveDetector(PROC_W, PROC_H, palm_detector=self.palm_detector)
+        self._last_face_box: tuple[int, int, int, int] | None = None
+        self._last_face_kind: str = "none"
+        self._last_face_turned_away: bool = False
         self.latency = LatencyTracker()
         self._prev_wave_active = False
 
@@ -929,8 +1150,16 @@ class VisionTracker:
         turned_away = False
 
         self._frame_idx += 1
-        # 1. Primary: YuNet DNN face detector at 320x180 (2.1x faster, scaled to PROC_W x PROC_H)
-        if self.yunet is not None:
+        # 1. Primary: YuNet DNN face detector at 320x180 (alternate-frame cache when face is locked)
+        run_yunet = self.yunet is not None and (
+            self._last_face_box is None or YUNET_SKIP <= 1 or (self._frame_idx % YUNET_SKIP) == 0
+        )
+        if self.yunet is not None and not run_yunet and self._last_face_box is not None:
+            box = self._last_face_box
+            kind = self._last_face_kind
+            turned_away = self._last_face_turned_away
+            source = "yunet_cached"
+        elif run_yunet:
             yn_in = cv2.resize(small, (YUNET_W, YUNET_H), interpolation=cv2.INTER_AREA)
             self.yunet.setInputSize((YUNET_W, YUNET_H))
             _, yfaces = self.yunet.detect(yn_in)
@@ -959,6 +1188,11 @@ class VisionTracker:
                     kind = "profile"
                 else:
                     kind = "frontal"
+                self._last_face_box = box
+                self._last_face_kind = kind
+                self._last_face_turned_away = turned_away
+            else:
+                self._last_face_box = None
 
         # 2. Fallback: Haar frontal/profile if YuNet unavailable or missed
         if box is None and self.yunet is None:
@@ -1006,7 +1240,14 @@ class VisionTracker:
         wave_active = False
         wave_side = self.wave_side
         if self._prev_gray is not None:
-            wave_active, wave_side = self.wave_detector.update(self._prev_gray, gray, box if kind != "motion" else None, now_mono)
+            wave_active, wave_side = self.wave_detector.update(
+                self._prev_gray,
+                gray,
+                box if kind != "motion" else None,
+                now_mono,
+                bgr_frame=small,
+                person_present=(self.person_present or box is not None),
+            )
         t_wave_ns = time.monotonic_ns()
 
         self._prev_gray = gray
@@ -1152,6 +1393,7 @@ class VisionTracker:
                 wave_decision_ms=wave_decision_ms,
                 state_publish_ms=state_publish_ms,
                 expect_echo_poll=True,
+                method=self.wave_detector.last_wave_method,
             )
 
     def _screen_poll_loop(self) -> None:
@@ -1244,6 +1486,8 @@ class VisionTracker:
                 "wave_detected": self.wave_detected,
                 "wave_side": self.wave_side,
                 "wave_ts": self.wave_ts,
+                "wave_model": self.wave_model_active,
+                "palm_model_loaded": bool(self.palm_detector is not None and self.palm_detector.available),
                 "blink_seq": self.blink_seq,
                 "camera_ok": self.camera_ok,
                 "camera_active": self.camera_active,

@@ -303,6 +303,83 @@ def test_latency_tracker_and_synthetic_wave():
         assert latest["http_send_ms"] == 0.6
         assert snap["frame_count"] >= 3
 
+
+
+def test_blazepalm_anchors_and_one_reversal_wave_tracker():
+    anchors = wm._generate_blazepalm_anchors()
+    assert anchors.shape == (2016, 2), f"expected (2016, 2) anchors, got {anchors.shape}"
+
+    class MockPalm:
+        available = True
+        def __init__(self, fn):
+            self.fn = fn
+        def detect(self, bgr, score_thresh=0.55, max_palms=4):
+            return self.fn()
+
+    # 1. 1-reversal wave triggers fast (<= 0.35s) on viewer-left side and recedes <= 1.0s with 0 retriggers
+    cur_t = [0.0]
+    def wave_then_lower():
+        t = cur_t[0]
+        if t < 1.5:
+            ox = 0.68 + 0.08 * math.sin(2 * math.pi * 2.5 * t)
+            oy = 0.45 - 0.03 * math.cos(2 * math.pi * 2.5 * t)
+            return [(ox, oy, 0.9)]
+        elif t < 2.1:
+            p = (t - 1.5) / 0.6
+            return [(0.68 + 0.06 * p, 0.45 + 0.45 * p, 0.85)]
+        return []
+
+    wd = wm.WaveDetector(480, 270, palm_detector=MockPalm(wave_then_lower))
+    blank_g = np.zeros((270, 480), dtype=np.uint8)
+    blank_bgr = np.zeros((270, 480, 3), dtype=np.uint8)
+    # Seed motion on frame 0 so palm detector activates immediately
+    prev_g = blank_g.copy()
+    prev_g[100:140, 300:340] = 200
+    first_t = None
+    last_t = None
+    retriggers = 0
+    prev_w = False
+    for i in range(60):
+        t = i / 15.0
+        cur_t[0] = t
+        cur_g = blank_g.copy()
+        if i == 0:
+            cur_g[100:140, 315:355] = 200
+        w, side = wd.update(prev_g, cur_g, _FB, 100.0 + t, bgr_frame=blank_bgr, person_present=True)
+        if w and first_t is None:
+            first_t = (t, side, wd.last_wave_method)
+        if w:
+            last_t = t
+        if w and not prev_w and t >= 2.1:
+            retriggers += 1
+        prev_w = w
+        prev_g = cur_g
+    assert first_t is not None and first_t[0] <= 0.35, f"expected fast 1-rev palm wave <=0.35s, got {first_t}"
+    assert first_t[1] == "left" and first_t[2] == "blazepalm", f"unexpected side/method: {first_t}"
+    assert last_t is not None and (last_t - 2.1) <= 1.0, f"palm wave receded too late: {last_t - 2.1:.2f}s"
+    assert retriggers == 0, f"lowering palm re-triggered wave {retriggers}x"
+
+    # 2. False triggers: linear walk, vertical oscillation, static palm, and two-hand teleport must NOT trigger
+    for name, fn in [
+        ("linear", lambda t: [(0.2 + 0.35 * t, 0.45, 0.9)]),
+        ("vertical", lambda t: [(0.68, 0.45 + 0.12 * math.sin(2 * math.pi * 2.5 * t), 0.9)]),
+        ("static", lambda t: [(0.68, 0.45, 0.9)]),
+        ("two_hand_jump", lambda t: [(0.25 if int(t * 15) % 2 == 0 else 0.78, 0.45, 0.9)]),
+    ]:
+        cur_t[0] = 0.0
+        wd_ft = wm.WaveDetector(480, 270, palm_detector=MockPalm(lambda f=fn: f(cur_t[0])))
+        prev_g = blank_g.copy()
+        prev_g[100:140, 300:340] = 200
+        for i in range(30):
+            cur_t[0] = i / 15.0
+            cur_g = blank_g.copy()
+            if i == 0:
+                cur_g[100:140, 315:355] = 200
+            w, _ = wd_ft.update(prev_g, cur_g, _FB, 200.0 + cur_t[0], bgr_frame=blank_bgr, person_present=True)
+            assert not w, f"MockPalm false-triggered on {name} at t={cur_t[0]:.2f}s"
+            prev_g = cur_g
+
+
 if __name__ == "__main__":
     test_engine_lifecycle_and_midnight_rollover()
     test_motion_tracking_and_preview()
@@ -311,4 +388,5 @@ if __name__ == "__main__":
     test_wave_recede_timing_after_hand_lowered()
     test_camera_fps_config_and_blur_cache()
     test_latency_tracker_and_synthetic_wave()
+    test_blazepalm_anchors_and_one_reversal_wave_tracker()
     print("ALL PYTHON WORKMODE VISION TESTS PASSED")

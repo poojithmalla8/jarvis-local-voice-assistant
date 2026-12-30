@@ -166,7 +166,7 @@
     <div class="kpi">
       <div class="label">Frame Proc (p50 / p95)</div>
       <div id="k-proc" class="val">&mdash;</div>
-      <div id="k-proc-meta" class="meta">Capture + YuNet + Farneback</div>
+      <div id="k-proc-meta" class="meta">Capture + YuNet + BlazePalm/Flow</div>
     </div>
     <div class="kpi">
       <div class="label">Echo Poll Interval (p50)</div>
@@ -257,8 +257,8 @@ const HOPS = [
   { key: "capture_ms",          label: "1. Camera Exposure / Capture",  color: "#60a5fa", measured: true,  note: "OpenCV V4L2 cap.read() on /dev/video0" },
   { key: "preprocess_ms",       label: "2. Preprocess (Resize + Gray)", color: "#22d3ee", measured: true,  note: "640x360 -> 480x270 + BGR2GRAY" },
   { key: "face_detect_ms",      label: "3. Face Detect (YuNet ONNX)",   color: "#34d399", measured: true,  note: "YuNet 320x180 DNN + landmark yaw" },
-  { key: "wave_flow_ms",        label: "4. Wave Optical Flow",          color: "#a78bfa", measured: true,  note: "Farneback 96x54 flow + oscillation check" },
-  { key: "wave_decision_ms",    label: "5. Multi-Frame Wave Window",    color: "#f472b6", measured: true,  note: "1st swing -> 2nd reversal (>=2 flips, >=80ms apart)" },
+  { key: "wave_flow_ms",        label: "4. Wave Detect (BlazePalm + Flow)", color: "#a78bfa", measured: true,  note: "Motion-gated BlazePalm ONNX + Farneback 96x54 fallback" },
+  { key: "wave_decision_ms",    label: "5. Wave Confirmation Window",   color: "#f472b6", measured: true,  note: "1st swing -> confirmation (1 rev BlazePalm / 2 rev flow)" },
   { key: "state_publish_ms",    label: "6. State Publish",              color: "#94a3b8", measured: true,  note: "Lock update + preview/state commit" },
   { key: "echo_poll_wait_ms",   label: "7. Echo HTTP Poll Wait",        color: "#fb923c", measured: true,  note: "Wait until Echo GET /state (80ms active / 250ms away)" },
   { key: "http_send_ms",        label: "8. HTTP /state Send",           color: "#fcd34d", measured: true,  note: "JSON serialize + socket write to Echo" },
@@ -270,7 +270,7 @@ const FRAME_STAGES = [
   { key: "capture_ms",     label: "Camera Capture (cap.read)" },
   { key: "preprocess_ms",  label: "Preprocess (resize + gray)" },
   { key: "face_detect_ms", label: "Face Detection (YuNet)" },
-  { key: "wave_flow_ms",   label: "Wave Optical Flow (Farneback)" },
+  { key: "wave_flow_ms",   label: "Wave Detect (BlazePalm + Flow)" },
   { key: "preview_ms",     label: "Preview JPEG / Eye Blink" },
   { key: "total_proc_ms",  label: "Total CPU Processing" },
   { key: "loop_total_ms",  label: "Total Loop (Capture + CPU)" },
@@ -383,7 +383,7 @@ function render(d) {
         const txt = pct >= 9 ? (Math.round(v) + "ms") : "";
         return '<div class="wf-seg" style="width:' + pct.toFixed(2) + '%;background:' + h.color + '" title="' + h.label + ': ' + fmt(v, 2) + ' ms">' + txt + '</div>';
       }).join("");
-      const srcTag = w.source === "live" ? '<span class="tag tag-live">Live</span>' : '<span class="tag tag-syn">Synthetic</span>';
+      const srcTag = (w.source === "live" ? '<span class="tag tag-live">Live</span>' : '<span class="tag tag-syn">Synthetic</span>') + (w.method ? ' <span class="tag tag-meas">' + w.method + '</span>' : '');
       const deliv = w.echo_delivered ? 'Echo picked up in ' + fmt(w.echo_poll_wait_ms, 1) + ' ms' : 'Echo poll wait estimated';
       return '<div class="wf-item">' +
         '<div class="wf-head">' +
