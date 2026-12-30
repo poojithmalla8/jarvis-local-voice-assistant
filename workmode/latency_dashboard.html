@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Wave Latency Tracker</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --card: #121a2e;
+    --card2: #17213a;
+    --border: #263354;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --cyan: #22d3ee;
+    --pink: #f472b6;
+    --orange: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 0.2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--card2); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .ok { color: var(--green); border-color: rgba(52,211,153,0.35); }
+  .ok .dot { background: var(--green); }
+  .warn { color: var(--amber); border-color: rgba(251,191,36,0.35); }
+  .warn .dot { background: var(--amber); }
+  .err { color: var(--red); border-color: rgba(248,113,113,0.4); }
+  .err .dot { background: var(--red); }
+  .wave-on { color: #fef08a; background: rgba(250,204,21,0.16); border-color: rgba(250,204,21,0.6); }
+  .wave-on .dot { background: #facc15; }
+
+  .banner {
+    display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px;
+    background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.4);
+    color: #fecaca; font-size: 13px;
+  }
+  .banner.show { display: block; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px;
+  }
+  button {
+    background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+  button.primary:hover { background: #2563eb; }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  .spacer { flex: 1; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+  }
+  .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .meta { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-bottom: 16px;
+  }
+  .card h2 {
+    margin: 0 0 10px 0; font-size: 15px; display: flex; align-items: center;
+    justify-content: space-between; gap: 8px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid rgba(38,51,84,0.65); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; white-space: nowrap; }
+  .tag {
+    display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 10px;
+    font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+  .tag-meas { background: rgba(52,211,153,0.14); color: var(--green); border: 1px solid rgba(52,211,153,0.35); }
+  .tag-est  { background: rgba(251,191,36,0.14); color: var(--amber); border: 1px solid rgba(251,191,36,0.35); }
+  .tag-live { background: rgba(96,165,250,0.16); color: var(--blue); border: 1px solid rgba(96,165,250,0.4); }
+  .tag-syn  { background: rgba(167,139,250,0.16); color: var(--purple); border: 1px solid rgba(167,139,250,0.4); }
+  .tag-top  { background: rgba(248,113,113,0.16); color: var(--red); border: 1px solid rgba(248,113,113,0.4); margin-left: 6px; }
+
+  .bar-bg { width: 120px; height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar-fg { height: 100%; border-radius: 4px; }
+
+  .wf-list { display: flex; flex-direction: column; gap: 10px; }
+  .wf-item {
+    background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  }
+  .wf-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 8px; }
+  .wf-track {
+    display: flex; width: 100%; height: 22px; background: #0f172a; border-radius: 6px;
+    overflow: hidden; border: 1px solid rgba(255,255,255,0.06);
+  }
+  .wf-seg {
+    height: 100%; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: #090d16; overflow: hidden; white-space: nowrap;
+  }
+  .wf-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: -1px; }
+
+  .spark-wrap { width: 100%; height: 90px; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+  svg.spark { width: 100%; height: 100%; display: block; }
+  .notes { font-size: 12px; color: var(--muted); }
+  .notes li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Jarvis Wave Point-to-Point Latency</h1>
+      <div class="sub">Camera &rarr; Work Mode Vision (Beelink) &rarr; LAN HTTP Poll &rarr; Echo Show 5 (jarvis-ui) &middot; 100% local, no camera images</div>
+    </div>
+    <div class="badges">
+      <span id="b-cam" class="pill warn"><span class="dot"></span>Camera: checking...</span>
+      <span id="b-echo" class="pill warn"><span class="dot"></span>Echo Show: checking...</span>
+      <span id="b-wave" class="pill"><span class="dot"></span>Wave: idle</span>
+    </div>
+  </header>
+
+  <div id="cam-banner" class="banner">
+    <strong>Webcam not detected (<code>/dev/video0</code> missing):</strong>
+    Live camera capture is paused. Reconnect the NexiGo N60 USB webcam to the Beelink (it auto-recovers within ~1.5 s), or use the synthetic wave test below to benchmark the Beelink &rarr; Echo Show path right now.
+  </div>
+
+  <div class="toolbar">
+    <button id="btn-sim-dry" class="primary">Run Synthetic Wave Benchmark (Dry Run)</button>
+    <button id="btn-sim-live">Trigger Live Echo Wave Test</button>
+    <button id="btn-clear">Reset Counters</button>
+    <label class="muted" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+      <input id="chk-auto" type="checkbox" checked> Auto-refresh (1s)
+    </label>
+    <span class="spacer"></span>
+    <span id="last-upd" class="muted">Updated: &mdash;</span>
+  </div>
+
+  <div class="grid">
+    <div class="kpi">
+      <div class="label">Camera FPS</div>
+      <div id="k-fps" class="val">&mdash;</div>
+      <div id="k-fps-meta" class="meta">Target: 15.0 FPS</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Frame Proc (p50 / p95)</div>
+      <div id="k-proc" class="val">&mdash;</div>
+      <div id="k-proc-meta" class="meta">Capture + YuNet + Farneback</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Echo Poll Interval (p50)</div>
+      <div id="k-poll" class="val">&mdash;</div>
+      <div id="k-poll-meta" class="meta">GET /state cadence</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Echo LAN RTT (avg)</div>
+      <div id="k-rtt" class="val">&mdash;</div>
+      <div id="k-rtt-meta" class="meta">One-way &approx; RTT/2</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Wave E2E Est. (p50)</div>
+      <div id="k-e2e" class="val">&mdash;</div>
+      <div id="k-e2e-meta" class="meta">Camera to Echo screen</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Point-to-Point Hop Breakdown (Wave Events)</span>
+      <span id="wave-count" class="muted">0 waves recorded</span>
+    </h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hop</th>
+          <th>Type</th>
+          <th class="num">p50 (ms)</th>
+          <th class="num">p95 (ms)</th>
+          <th class="num">Max (ms)</th>
+          <th>Share</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody id="hop-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Recent Wave Waterfalls</span>
+      <span class="muted">Wave at the camera to see live breakdown appear here</span>
+    </h2>
+    <div id="wf-legend" class="wf-legend" style="margin-top:0;margin-bottom:10px;"></div>
+    <div id="wf-list" class="wf-list">
+      <div class="muted">No wave events yet. Wave at the camera or click &ldquo;Run Synthetic Wave Benchmark&rdquo;.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Continuous Per-Frame Vision Pipeline (Last 300 Frames)</span>
+      <span id="frame-count" class="muted">0 frames</span>
+    </h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Stage</th>
+          <th class="num">Last (ms)</th>
+          <th class="num">p50 (ms)</th>
+          <th class="num">p95 (ms)</th>
+          <th class="num">Max (ms)</th>
+        </tr>
+      </thead>
+      <tbody id="frame-tbody"></tbody>
+    </table>
+    <div style="margin-top:12px;">
+      <div class="muted" style="margin-bottom:4px;">Recent frame total processing time (ms)</div>
+      <div class="spark-wrap"><svg id="spark" class="spark" viewBox="0 0 600 76" preserveAspectRatio="none"></svg></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Measurement &amp; Clock-Skew Notes</h2>
+    <ul class="notes" id="notes-list">
+      <li>All Beelink-side hops use <code>time.monotonic_ns()</code> (immune to wall-clock jumps).</li>
+      <li>Network one-way latency is estimated as <code>ICMP RTT / 2</code> to the Echo Show IP, avoiding cross-machine clock-skew errors.</li>
+      <li><strong>Echo Poll Wait</strong> is directly measured from wave decision until the Echo Show&rsquo;s next <code>GET /state</code> request picks up <code>wave_detected: true</code>.</li>
+      <li><strong>Echo Pacer &amp; Render</strong> is estimated (<code>animTicker</code> 0&ndash;100 ms + <code>framePacer</code> 0&ndash;200 ms + JPEG/<code>PutImage</code> ~50 ms &approx; 150 ms typical) because <code>jarvis-ui</code> v0.5.1 does not send render ACKs back to the Beelink.</li>
+      <li>Privacy: This dashboard reads timing JSON only (<code>/latency/data</code>). It never loads, streams, or stores camera images.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const HOPS = [
+  { key: "capture_ms",          label: "1. Camera Exposure / Capture",  color: "#60a5fa", measured: true,  note: "OpenCV V4L2 cap.read() on /dev/video0" },
+  { key: "preprocess_ms",       label: "2. Preprocess (Resize + Gray)", color: "#22d3ee", measured: true,  note: "640x360 -> 480x270 + BGR2GRAY" },
+  { key: "face_detect_ms",      label: "3. Face Detect (YuNet ONNX)",   color: "#34d399", measured: true,  note: "YuNet 320x180 DNN + landmark yaw" },
+  { key: "wave_flow_ms",        label: "4. Wave Optical Flow",          color: "#a78bfa", measured: true,  note: "Farneback 96x54 flow + oscillation check" },
+  { key: "wave_decision_ms",    label: "5. Multi-Frame Wave Window",    color: "#f472b6", measured: true,  note: "1st swing -> 2nd reversal (>=2 flips, >=80ms apart)" },
+  { key: "state_publish_ms",    label: "6. State Publish",              color: "#94a3b8", measured: true,  note: "Lock update + preview/state commit" },
+  { key: "echo_poll_wait_ms",   label: "7. Echo HTTP Poll Wait",        color: "#fb923c", measured: true,  note: "Wait until Echo GET /state (80ms active / 250ms away)" },
+  { key: "http_send_ms",        label: "8. HTTP /state Send",           color: "#fcd34d", measured: true,  note: "JSON serialize + socket write to Echo" },
+  { key: "net_one_way_ms",      label: "9. LAN One-Way (RTT/2)",        color: "#38bdf8", measured: false, note: "Estimated as live Echo ICMP RTT / 2" },
+  { key: "echo_pacer_render_ms",label: "10. Echo Pacer & Render",       color: "#fbbf24", measured: false, note: "Est: animTicker (0-100) + framePacer (0-200) + PutImage (~50)" },
+];
+
+const FRAME_STAGES = [
+  { key: "capture_ms",     label: "Camera Capture (cap.read)" },
+  { key: "preprocess_ms",  label: "Preprocess (resize + gray)" },
+  { key: "face_detect_ms", label: "Face Detection (YuNet)" },
+  { key: "wave_flow_ms",   label: "Wave Optical Flow (Farneback)" },
+  { key: "preview_ms",     label: "Preview JPEG / Eye Blink" },
+  { key: "total_proc_ms",  label: "Total CPU Processing" },
+  { key: "loop_total_ms",  label: "Total Loop (Capture + CPU)" },
+];
+
+function fmt(v, d=1) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "&mdash;";
+  return Number(v).toFixed(d);
+}
+function fmtPT(ts) {
+  if (!ts) return "—";
+  try {
+    return new Date(ts * 1000).toLocaleTimeString("en-US", {
+      timeZone: "America/Los_Angeles", hour12: true,
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }) + " PT";
+  } catch (e) { return String(ts); }
+}
+
+document.getElementById("wf-legend").innerHTML = HOPS.map(h =>
+  '<span><span class="sw" style="background:' + h.color + '"></span>' + h.label.replace(/^\d+\.\s*/, "") + '</span>'
+).join("");
+
+function render(d) {
+  const st = d.status || {};
+  const bCam = document.getElementById("b-cam");
+  if (st.camera_ok) {
+    bCam.className = "pill ok";
+    bCam.innerHTML = '<span class="dot"></span>Camera: OK (' + fmt(st.fps, 1) + ' FPS)';
+  } else {
+    bCam.className = "pill err";
+    bCam.innerHTML = '<span class="dot"></span>Camera: MISSING (' + (st.camera_device || "/dev/video0") + ')';
+  }
+  document.getElementById("cam-banner").classList.toggle("show", !st.camera_ok);
+
+  const bEcho = document.getElementById("b-echo");
+  if (st.echo_connected) {
+    bEcho.className = "pill ok";
+    bEcho.innerHTML = '<span class="dot"></span>Echo Show: Connected (' + fmt(st.echo_poll_stats?.p50, 0) + ' ms poll)';
+  } else {
+    bEcho.className = "pill warn";
+    bEcho.innerHTML = '<span class="dot"></span>Echo Show: No recent poll';
+  }
+
+  const bWave = document.getElementById("b-wave");
+  if (st.wave_detected) {
+    bWave.className = "pill wave-on";
+    bWave.innerHTML = '<span class="dot"></span>WAVE ACTIVE (' + (st.wave_side || "right") + ')';
+  } else {
+    bWave.className = "pill";
+    bWave.innerHTML = '<span class="dot" style="background:#64748b"></span>Wave: idle (' + (st.focus_state || "AWAY") + ')';
+  }
+
+  document.getElementById("k-fps").textContent = st.camera_ok ? fmt(st.fps, 1) : "0.0";
+  document.getElementById("k-fps-meta").textContent = st.camera_ok ? ("Screen " + (st.screen_on ? "ON" : "OFF") + " · " + st.mode) : "Webcam unplugged / missing";
+
+  const fp = d.pipeline_stats || {};
+  document.getElementById("k-proc").innerHTML = fp.total_proc_ms?.p50 != null ? (fmt(fp.total_proc_ms.p50) + " / " + fmt(fp.total_proc_ms.p95) + " ms") : "&mdash;";
+  document.getElementById("k-poll").innerHTML = st.echo_poll_stats?.p50 != null ? (fmt(st.echo_poll_stats.p50, 0) + " ms") : "&mdash;";
+  document.getElementById("k-poll-meta").textContent = st.echo_poll_stats?.count ? ("p95 " + fmt(st.echo_poll_stats.p95, 0) + " ms · " + st.echo_poll_stats.count + " polls") : "Waiting for GET /state";
+  document.getElementById("k-rtt").innerHTML = st.echo_rtt_ms != null ? (fmt(st.echo_rtt_ms, 1) + " ms") : "&mdash;";
+  document.getElementById("k-rtt-meta").textContent = st.echo_rtt_ms != null ? ("One-way ~" + fmt(st.echo_rtt_ms / 2, 1) + " ms") : "Ping not measured yet";
+
+  const ws = d.wave_stats || {};
+  document.getElementById("k-e2e").innerHTML = ws.e2e_estimated_ms?.p50 != null ? (fmt(ws.e2e_estimated_ms.p50, 0) + " ms") : "&mdash;";
+  document.getElementById("k-e2e-meta").textContent = ws.measured_total_ms?.p50 != null ? ("Measured Beelink->Echo: " + fmt(ws.measured_total_ms.p50, 0) + " ms") : "Run test or wave";
+
+  // Hop breakdown table
+  const wCount = (d.recent_waves || []).length;
+  document.getElementById("wave-count").textContent = wCount + " wave" + (wCount === 1 ? "" : "s") + " in ring buffer";
+  let sumP50 = 0;
+  let maxKey = null, maxVal = -1;
+  HOPS.forEach(h => {
+    const p50 = ws[h.key]?.p50;
+    if (p50 != null) {
+      sumP50 += p50;
+      if (p50 > maxVal) { maxVal = p50; maxKey = h.key; }
+    }
+  });
+  const hopRows = HOPS.map(h => {
+    const s = ws[h.key] || {};
+    const pct = sumP50 > 0 && s.p50 != null ? Math.min(100, (s.p50 / sumP50) * 100) : 0;
+    const isMeas = s.measured !== undefined ? s.measured : h.measured;
+    const badge = isMeas ? '<span class="tag tag-meas">Measured</span>' : '<span class="tag tag-est">Estimated</span>';
+    const top = (h.key === maxKey && maxVal > 0) ? '<span class="tag tag-top">Bottleneck</span>' : '';
+    return '<tr>' +
+      '<td><span class="sw" style="background:' + h.color + '"></span>' + h.label + top + '</td>' +
+      '<td>' + badge + '</td>' +
+      '<td class="num">' + fmt(s.p50) + '</td>' +
+      '<td class="num">' + fmt(s.p95) + '</td>' +
+      '<td class="num">' + fmt(s.max) + '</td>' +
+      '<td><span class="bar-bg"><span class="bar-fg" style="width:' + pct.toFixed(1) + '%;background:' + h.color + '"></span></span> <span class="muted">' + pct.toFixed(0) + '%</span></td>' +
+      '<td class="muted">' + h.note + '</td>' +
+    '</tr>';
+  }).join("");
+  document.getElementById("hop-tbody").innerHTML = hopRows;
+
+  // Waterfalls
+  const waves = d.recent_waves || [];
+  const wfEl = document.getElementById("wf-list");
+  if (!waves.length) {
+    wfEl.innerHTML = '<div class="muted">No wave events yet. Wave at the camera or click &ldquo;Run Synthetic Wave Benchmark&rdquo;.</div>';
+  } else {
+    wfEl.innerHTML = waves.slice(0, 12).map(w => {
+      const total = Math.max(1, w.e2e_estimated_ms || w.measured_total_ms || 1);
+      const segs = HOPS.map(h => {
+        const v = w[h.key];
+        if (v == null || v <= 0) return "";
+        const pct = (v / total) * 100;
+        const txt = pct >= 9 ? (Math.round(v) + "ms") : "";
+        return '<div class="wf-seg" style="width:' + pct.toFixed(2) + '%;background:' + h.color + '" title="' + h.label + ': ' + fmt(v, 2) + ' ms">' + txt + '</div>';
+      }).join("");
+      const srcTag = w.source === "live" ? '<span class="tag tag-live">Live</span>' : '<span class="tag tag-syn">Synthetic</span>';
+      const deliv = w.echo_delivered ? 'Echo picked up in ' + fmt(w.echo_poll_wait_ms, 1) + ' ms' : 'Echo poll wait estimated';
+      return '<div class="wf-item">' +
+        '<div class="wf-head">' +
+          '<span><strong>#' + w.id + '</strong> ' + srcTag + ' &middot; ' + fmtPT(w.ts) + ' &middot; side: <strong>' + w.side + '</strong> &middot; ' + deliv + '</span>' +
+          '<span>Measured: <strong>' + fmt(w.measured_total_ms, 1) + ' ms</strong> &middot; Est. E2E: <strong>' + fmt(w.e2e_estimated_ms, 1) + ' ms</strong></span>' +
+        '</div>' +
+        '<div class="wf-track">' + segs + '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  // Frame pipeline table
+  const fCount = d.frame_count || 0;
+  document.getElementById("frame-count").textContent = fCount + " frames buffered";
+  document.getElementById("frame-tbody").innerHTML = FRAME_STAGES.map(fs => {
+    const s = fp[fs.key] || {};
+    return '<tr>' +
+      '<td>' + fs.label + '</td>' +
+      '<td class="num">' + fmt(s.last) + '</td>' +
+      '<td class="num">' + fmt(s.p50) + '</td>' +
+      '<td class="num">' + fmt(s.p95) + '</td>' +
+      '<td class="num">' + fmt(s.max) + '</td>' +
+    '</tr>';
+  }).join("");
+
+  // Sparkline
+  const rf = d.recent_frames || [];
+  const svg = document.getElementById("spark");
+  if (rf.length >= 2) {
+    const vals = rf.map(x => x.total_proc_ms || 0);
+    const mx = Math.max(10, ...vals);
+    const pts = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * 600;
+      const y = 70 - (v / mx) * 62;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    svg.innerHTML = '<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="' + pts + '"/>' +
+      '<text x="6" y="13" fill="#93a4c3" font-size="10">max ' + mx.toFixed(1) + ' ms</text>';
+  } else {
+    svg.innerHTML = '<text x="10" y="42" fill="#93a4c3" font-size="11">Waiting for frames...</text>';
+  }
+
+  document.getElementById("last-upd").textContent = "Updated: " + fmtPT(d.now_ts);
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/latency/data", { cache: "no-store" });
+    if (r.ok) render(await r.json());
+  } catch (e) {
+    document.getElementById("last-upd").textContent = "Fetch error: " + e.message;
+  }
+}
+
+async function runSim(dryRun, btn) {
+  btn.disabled = true;
+  try {
+    await fetch("/latency/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dry_run: dryRun })
+    });
+    await poll();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("btn-sim-dry").onclick = (e) => runSim(true, e.target);
+document.getElementById("btn-sim-live").onclick = (e) => runSim(false, e.target);
+document.getElementById("btn-clear").onclick = async () => {
+  await fetch("/latency/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  await poll();
+};
+
+poll();
+setInterval(() => {
+  if (document.getElementById("chk-auto").checked) poll();
+}, 1000);
+</script>
+</body>
+</html>

@@ -21,7 +21,9 @@ import json
 import logging
 import math
 import os
+import re
 import signal
+import subprocess
 from collections import deque
 import threading
 import time
@@ -73,6 +75,9 @@ STATS_FILE = DATA_DIR / "stats.json"
 HA_URL = os.environ.get("HA_URL", "http://127.0.0.1:8123").rstrip("/")
 HA_TOKEN_FILE = Path(os.environ.get("HA_TOKEN_FILE", str(Path.home() / "pi-setup/voice-gate-token.txt")))
 HA_SCREEN_ENTITY = os.environ.get("HA_SCREEN_ENTITY", "light.bedroom_jarvis_screen")
+ECHO_SHOW_IP = os.environ.get("WORKMODE_ECHO_IP", "").strip()
+DASHBOARD_HTML_PATH = Path(__file__).resolve().parent / "latency_dashboard.html"
+ECHO_PACER_RENDER_EST_MS = float(os.environ.get("WORKMODE_ECHO_RENDER_EST_MS", "150.0"))
 
 ALLOWED_NETS = [
     ipaddress.ip_network("127.0.0.0/8"),
@@ -371,6 +376,311 @@ def make_placeholder_jpeg(text: str = "CAMERA STANDBY") -> bytes:
     return buf.tobytes() if ok else b""
 
 
+def _pct_stats(vals: list[float]) -> dict[str, Any]:
+    if not vals:
+        return {"p50": None, "p95": None, "max": None, "last": None, "count": 0}
+    s = sorted(vals)
+    n = len(s)
+    def _p(q: float) -> float:
+        idx = (n - 1) * q
+        lo = int(math.floor(idx))
+        hi = int(math.ceil(idx))
+        if lo == hi:
+            return s[lo]
+        return s[lo] + (s[hi] - s[lo]) * (idx - lo)
+    return {
+        "p50": round(_p(0.50), 3),
+        "p95": round(_p(0.95), 3),
+        "max": round(s[-1], 3),
+        "last": round(vals[-1], 3),
+        "count": n,
+    }
+
+
+def _is_loopback_ip(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return ip.is_loopback
+    except ValueError:
+        return False
+
+
+def _ping_rtt_avg_ms(ip_str: str) -> float | None:
+    try:
+        ip = ipaddress.ip_address(ip_str)
+        if not (ip.is_private and not ip.is_loopback):
+            return None
+    except ValueError:
+        return None
+    try:
+        res = subprocess.run(
+            ["ping", "-c", "3", "-W", "1", "-i", "0.2", str(ip)],
+            capture_output=True,
+            text=True,
+            timeout=4.0,
+            check=False,
+        )
+        m = re.search(r"=\s*[\d.]+/([\d.]+)/[\d.]+", res.stdout)
+        if m:
+            return round(float(m.group(1)), 3)
+    except Exception:
+        pass
+    return None
+
+
+class LatencyTracker:
+    """Bounded in-memory ring-buffer latency tracker for camera -> Beelink -> Echo Show wave path."""
+
+    def __init__(self, max_frames: int = 300, max_waves: int = 50, max_polls: int = 200):
+        self.lock = threading.Lock()
+        self.frames: deque[dict[str, Any]] = deque(maxlen=max_frames)
+        self.waves: deque[dict[str, Any]] = deque(maxlen=max_waves)
+        self.echo_poll_intervals: deque[float] = deque(maxlen=max_polls)
+        self._wave_seq = 0
+        self._frame_seq = 0
+        self.echo_ip: str = ECHO_SHOW_IP
+        self._last_echo_poll_mono_ns: int = 0
+        self.last_echo_poll_ts: float = 0.0
+        self.echo_rtt_ms: float | None = None
+        self.echo_rtt_updated_ts: float = 0.0
+
+    def reset(self) -> None:
+        with self.lock:
+            self.frames.clear()
+            self.waves.clear()
+            self.echo_poll_intervals.clear()
+
+    def record_frame(
+        self,
+        *,
+        ts: float,
+        capture_ms: float,
+        preprocess_ms: float,
+        face_detect_ms: float,
+        wave_flow_ms: float,
+        preview_ms: float,
+        state_publish_ms: float,
+        total_proc_ms: float,
+        loop_total_ms: float,
+        fps: float,
+    ) -> None:
+        with self.lock:
+            self._frame_seq += 1
+            self.frames.append({
+                "seq": self._frame_seq,
+                "ts": round(ts, 3),
+                "capture_ms": round(capture_ms, 3),
+                "preprocess_ms": round(preprocess_ms, 3),
+                "face_detect_ms": round(face_detect_ms, 3),
+                "wave_flow_ms": round(wave_flow_ms, 3),
+                "preview_ms": round(preview_ms, 3),
+                "state_publish_ms": round(state_publish_ms, 3),
+                "total_proc_ms": round(total_proc_ms, 3),
+                "loop_total_ms": round(loop_total_ms, 3),
+                "fps": round(fps, 1),
+            })
+
+    def _recompute_wave_totals_locked(self, ev: dict[str, Any]) -> None:
+        measured_keys = (
+            "capture_ms",
+            "preprocess_ms",
+            "face_detect_ms",
+            "wave_flow_ms",
+            "wave_decision_ms",
+            "state_publish_ms",
+        )
+        meas_sum = sum(float(ev[k]) for k in measured_keys if ev.get(k) is not None)
+        if ev.get("echo_delivered"):
+            if ev.get("echo_poll_wait_ms") is not None:
+                meas_sum += float(ev["echo_poll_wait_ms"])
+            if ev.get("http_send_ms") is not None:
+                meas_sum += float(ev["http_send_ms"])
+        ev["measured_total_ms"] = round(meas_sum, 3)
+
+        e2e = meas_sum
+        if not ev.get("echo_delivered") and ev.get("echo_poll_wait_ms") is not None:
+            e2e += float(ev["echo_poll_wait_ms"])
+        if not ev.get("echo_delivered") and ev.get("http_send_ms") is not None:
+            e2e += float(ev["http_send_ms"])
+        if ev.get("net_one_way_ms") is not None:
+            e2e += float(ev["net_one_way_ms"])
+        if ev.get("echo_pacer_render_ms") is not None:
+            e2e += float(ev["echo_pacer_render_ms"])
+        ev["e2e_estimated_ms"] = round(e2e, 3)
+
+    def record_wave_onset(
+        self,
+        *,
+        ts: float,
+        onset_mono_ns: int,
+        side: str,
+        source: str,
+        camera_fps: float,
+        capture_ms: float | None,
+        preprocess_ms: float,
+        face_detect_ms: float,
+        wave_flow_ms: float,
+        wave_decision_ms: float,
+        state_publish_ms: float,
+        expect_echo_poll: bool = True,
+    ) -> dict[str, Any]:
+        with self.lock:
+            self._wave_seq += 1
+            rtt_half = round(self.echo_rtt_ms / 2.0, 3) if self.echo_rtt_ms is not None else None
+            est_poll_wait = None
+            if not expect_echo_poll and self.echo_poll_intervals:
+                # For dry-run synthetic tests, estimate poll wait as half of observed Echo poll p50.
+                p50_poll = _pct_stats(list(self.echo_poll_intervals))["p50"]
+                if p50_poll is not None:
+                    est_poll_wait = round(p50_poll / 2.0, 3)
+            ev: dict[str, Any] = {
+                "id": self._wave_seq,
+                "ts": round(ts, 3),
+                "onset_mono_ns": onset_mono_ns,
+                "side": side,
+                "source": source,
+                "camera_fps": round(camera_fps, 1),
+                "capture_ms": round(capture_ms, 3) if capture_ms is not None else None,
+                "preprocess_ms": round(preprocess_ms, 3),
+                "face_detect_ms": round(face_detect_ms, 3),
+                "wave_flow_ms": round(wave_flow_ms, 3),
+                "wave_decision_ms": round(wave_decision_ms, 3),
+                "state_publish_ms": round(state_publish_ms, 3),
+                "echo_poll_wait_ms": est_poll_wait,
+                "http_send_ms": None if expect_echo_poll else 0.5,
+                "net_one_way_ms": rtt_half,
+                "echo_pacer_render_ms": round(ECHO_PACER_RENDER_EST_MS, 3),
+                "echo_delivered": False,
+                "expect_echo_poll": expect_echo_poll,
+            }
+            self._recompute_wave_totals_locked(ev)
+            self.waves.append(ev)
+            return {k: v for k, v in ev.items() if k not in ("onset_mono_ns", "expect_echo_poll")}
+
+    def record_echo_poll(
+        self,
+        client_ip: str,
+        req_mono_ns: int,
+        http_send_ms: float,
+        wave_detected: bool,
+    ) -> None:
+        if _is_loopback_ip(client_ip):
+            return
+        now_ts = time.time()
+        with self.lock:
+            if not self.echo_ip or client_ip == self.echo_ip:
+                self.echo_ip = client_ip
+            if self._last_echo_poll_mono_ns > 0:
+                gap_ms = (req_mono_ns - self._last_echo_poll_mono_ns) / 1e6
+                if 5.0 <= gap_ms <= 5000.0:
+                    self.echo_poll_intervals.append(round(gap_ms, 3))
+            self._last_echo_poll_mono_ns = req_mono_ns
+            self.last_echo_poll_ts = now_ts
+
+            if wave_detected:
+                for ev in reversed(self.waves):
+                    if ev.get("echo_delivered") or not ev.get("expect_echo_poll"):
+                        continue
+                    age_ns = req_mono_ns - int(ev["onset_mono_ns"])
+                    if 0 <= age_ns <= 5_000_000_000:
+                        ev["echo_poll_wait_ms"] = round(age_ns / 1e6, 3)
+                        ev["http_send_ms"] = round(http_send_ms, 3)
+                        ev["echo_delivered"] = True
+                        if ev.get("net_one_way_ms") is None and self.echo_rtt_ms is not None:
+                            ev["net_one_way_ms"] = round(self.echo_rtt_ms / 2.0, 3)
+                        self._recompute_wave_totals_locked(ev)
+                        break
+
+    def start_rtt_probe(self, stop_event: threading.Event) -> None:
+        def _loop() -> None:
+            while not stop_event.is_set():
+                with self.lock:
+                    ip = self.echo_ip
+                if ip:
+                    rtt = _ping_rtt_avg_ms(ip)
+                    if rtt is not None:
+                        with self.lock:
+                            self.echo_rtt_ms = rtt
+                            self.echo_rtt_updated_ts = time.time()
+                stop_event.wait(30.0)
+        threading.Thread(target=_loop, name="echo-rtt-probe", daemon=True).start()
+
+    def snapshot(self, state: dict[str, Any]) -> dict[str, Any]:
+        now_ts = time.time()
+        with self.lock:
+            frames_list = list(self.frames)
+            waves_list = list(self.waves)
+            poll_list = list(self.echo_poll_intervals)
+            echo_ip = self.echo_ip
+            last_poll_ts = self.last_echo_poll_ts
+            echo_rtt_ms = self.echo_rtt_ms
+
+        frame_keys = (
+            "capture_ms", "preprocess_ms", "face_detect_ms", "wave_flow_ms",
+            "preview_ms", "state_publish_ms", "total_proc_ms", "loop_total_ms",
+        )
+        pipeline_stats = {
+            k: _pct_stats([float(f[k]) for f in frames_list if f.get(k) is not None])
+            for k in frame_keys
+        }
+
+        wave_hop_meta = {
+            "capture_ms": True,
+            "preprocess_ms": True,
+            "face_detect_ms": True,
+            "wave_flow_ms": True,
+            "wave_decision_ms": True,
+            "state_publish_ms": True,
+            "echo_poll_wait_ms": any(w.get("echo_delivered") for w in waves_list),
+            "http_send_ms": any(w.get("echo_delivered") for w in waves_list),
+            "net_one_way_ms": False,
+            "echo_pacer_render_ms": False,
+            "measured_total_ms": True,
+            "e2e_estimated_ms": False,
+        }
+        wave_stats: dict[str, Any] = {}
+        for k, is_meas in wave_hop_meta.items():
+            st = _pct_stats([float(w[k]) for w in waves_list if w.get(k) is not None])
+            st["measured"] = is_meas
+            wave_stats[k] = st
+
+        recent_waves = [
+            {k: v for k, v in w.items() if k not in ("onset_mono_ns", "expect_echo_poll")}
+            for w in reversed(waves_list)
+        ]
+        last_poll_ago_ms = round((now_ts - last_poll_ts) * 1000.0, 1) if last_poll_ts > 0 else None
+        echo_connected = (last_poll_ago_ms is not None and last_poll_ago_ms <= 5000.0)
+
+        return {
+            "now_ts": round(now_ts, 3),
+            "tz": str(TZ),
+            "frame_count": len(frames_list),
+            "status": {
+                "camera_ok": state.get("camera_ok", False),
+                "camera_active": state.get("camera_active", False),
+                "camera_device": CAMERA_DEVICE,
+                "screen_on": state.get("screen_on", False),
+                "fps": state.get("fps", 0.0),
+                "mode": state.get("mode", "idle"),
+                "focus_state": state.get("focus_state", "AWAY"),
+                "person_present": state.get("person_present", False),
+                "wave_detected": state.get("wave_detected", False),
+                "wave_side": state.get("wave_side", "right"),
+                "echo_connected": echo_connected,
+                "echo_last_poll_ago_ms": last_poll_ago_ms,
+                "echo_poll_stats": _pct_stats(poll_list),
+                "echo_rtt_ms": echo_rtt_ms,
+                "echo_detected": bool(echo_ip),
+            },
+            "pipeline_stats": pipeline_stats,
+            "wave_stats": wave_stats,
+            "recent_waves": recent_waves,
+            "recent_frames": frames_list[-60:],
+        }
+
+
 class WaveDetector:
     """Lightweight local hand-wave detector via Farneback optical-flow horizontal oscillation."""
 
@@ -387,6 +697,8 @@ class WaveDetector:
         self.wave_active: bool = False
         self._wave_last_osc: float = -1e9
         self._wave_ended: float = -1e9
+        self._osc_first_t: float = 0.0
+        self.last_wave_first_motion_mono: float = 0.0
 
     def _oscillating(self, now_mono: float, since: float) -> bool:
         """True if localized left-right hand oscillation (>= 2 direction reversals) happened after 'since'."""
@@ -404,6 +716,7 @@ class WaveDetector:
         cxs = [e[2] for e in ev]
         if reversals >= 2 and (max(cxs) - min(cxs)) <= 0.42:
             self._osc_cx = sum(cxs) / len(cxs)
+            self._osc_first_t = ev[0][0]
             return True
         return False
 
@@ -493,6 +806,7 @@ class WaveDetector:
                 self._wave_last_osc = now_mono
                 self.wave_until = now_mono + WAVE_HOLD_S
                 self.wave_ts = time.time()
+                self.last_wave_first_motion_mono = self._osc_first_t
                 self._events.clear()
 
         return self.wave_active, self.wave_side
@@ -523,6 +837,8 @@ class VisionTracker:
         self.face_profile = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_profileface.xml"))
         self.eye_cascade = cv2.CascadeClassifier(os.path.join(cascade_dir, "haarcascade_eye.xml"))
         self.wave_detector = WaveDetector(PROC_W, PROC_H)
+        self.latency = LatencyTracker()
+        self._prev_wave_active = False
 
         self.gaze_x: float = 0.0
         self.gaze_y: float = 0.0
@@ -594,9 +910,17 @@ class VisionTracker:
             self._motion_streak = 0
             LOG.info("released camera %s (screen off / standby)", CAMERA_DEVICE)
 
-    def process_frame(self, frame: np.ndarray, now_mono: float) -> None:
+    def process_frame(
+        self,
+        frame: np.ndarray,
+        now_mono: float,
+        capture_ms: float | None = None,
+        source_tag: str = "live",
+    ) -> None:
+        t0_ns = time.monotonic_ns()
         small = cv2.resize(frame, (PROC_W, PROC_H), interpolation=cv2.INTER_AREA)
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        t_pre_ns = time.monotonic_ns()
         gray_eq: np.ndarray | None = None
 
         box: tuple[int, int, int, int] | None = None
@@ -677,10 +1001,13 @@ class VisionTracker:
             self._prev_blur = None
 
         # 4. Local Wave Detection (uses previous gray frame before overwriting)
+        t_face_ns = time.monotonic_ns()
+        prev_wave_active = self.wave_detector.wave_active
         wave_active = False
         wave_side = self.wave_side
         if self._prev_gray is not None:
             wave_active, wave_side = self.wave_detector.update(self._prev_gray, gray, box if kind != "motion" else None, now_mono)
+        t_wave_ns = time.monotonic_ns()
 
         self._prev_gray = gray
 
@@ -769,6 +1096,8 @@ class VisionTracker:
             if ok:
                 jpg = enc.tobytes()
 
+        t_prev_ns = time.monotonic_ns()
+        now_wall = time.time()
         with self.lock:
             self.gaze_x = round(float(target_x), 4)
             self.gaze_y = round(float(target_y), 4)
@@ -780,10 +1109,50 @@ class VisionTracker:
             self.wave_ts = round(self.wave_detector.wave_ts, 3)
             if new_blink:
                 self.blink_seq += 1
-            self.camera_ok = True
-            self.camera_active = True
-            self.updated_at = time.time()
+            if source_tag == "live":
+                self.camera_ok = True
+                self.camera_active = True
+            self.updated_at = now_wall
             self.preview_jpg = jpg
+            cur_fps = self.fps
+        t_pub_ns = time.monotonic_ns()
+
+        preprocess_ms = (t_pre_ns - t0_ns) / 1e6
+        face_detect_ms = (t_face_ns - t_pre_ns) / 1e6
+        wave_flow_ms = (t_wave_ns - t_face_ns) / 1e6
+        preview_ms = (t_prev_ns - t_wave_ns) / 1e6
+        state_publish_ms = (t_pub_ns - t_prev_ns) / 1e6
+        total_proc_ms = (t_pub_ns - t0_ns) / 1e6
+        cap_val = float(capture_ms) if capture_ms is not None else 0.0
+        self.latency.record_frame(
+            ts=now_wall,
+            capture_ms=cap_val,
+            preprocess_ms=preprocess_ms,
+            face_detect_ms=face_detect_ms,
+            wave_flow_ms=wave_flow_ms,
+            preview_ms=preview_ms,
+            state_publish_ms=state_publish_ms,
+            total_proc_ms=total_proc_ms,
+            loop_total_ms=cap_val + total_proc_ms,
+            fps=cur_fps,
+        )
+        if wave_active and not prev_wave_active:
+            first_t = self.wave_detector.last_wave_first_motion_mono
+            wave_decision_ms = max(0.0, (now_mono - first_t) * 1000.0) if first_t > 0 else 0.0
+            self.latency.record_wave_onset(
+                ts=now_wall,
+                onset_mono_ns=t_pub_ns,
+                side=wave_side,
+                source=source_tag,
+                camera_fps=cur_fps,
+                capture_ms=capture_ms,
+                preprocess_ms=preprocess_ms,
+                face_detect_ms=face_detect_ms,
+                wave_flow_ms=wave_flow_ms,
+                wave_decision_ms=wave_decision_ms,
+                state_publish_ms=state_publish_ms,
+                expect_echo_poll=True,
+            )
 
     def _screen_poll_loop(self) -> None:
         while not self.stop_event.is_set():
@@ -800,6 +1169,7 @@ class VisionTracker:
             with self.lock:
                 self.screen_on = init_st
         threading.Thread(target=self._screen_poll_loop, name="ha-screen-poll", daemon=True).start()
+        self.latency.start_rtt_probe(self.stop_event)
 
         frame_interval = 1.0 / max(1.0, TARGET_FPS)
         fps_count = 0
@@ -838,14 +1208,16 @@ class VisionTracker:
                 continue
 
             t0 = time.monotonic()
+            t_cap0 = time.monotonic_ns()
             ok, frame = self._cap.read()
+            t_cap1 = time.monotonic_ns()
             if not ok or frame is None:
                 LOG.warning("camera read failed, reopening")
                 self._close_camera()
                 self.stop_event.wait(0.5)
                 continue
 
-            self.process_frame(frame, t0)
+            self.process_frame(frame, t0, capture_ms=(t_cap1 - t_cap0) / 1e6, source_tag="live")
             fps_count += 1
             if (t0 - fps_t0) >= 2.0:
                 with self.lock:
@@ -885,6 +1257,92 @@ class VisionTracker:
         with self.lock:
             self._preview_demand_until = time.monotonic() + 5.0
             return self.preview_jpg
+
+    def run_synthetic_wave(self, dry_run: bool = True, fps: float = 15.0) -> dict[str, Any]:
+        """Run a synthetic 15-FPS hand-wave sequence through real OpenCV/YuNet/Farneback pipeline."""
+        dt_s = 1.0 / max(5.0, fps)
+        n_frames = int(round(1.0 * fps))
+
+        def _make_wave_frame(t: float) -> np.ndarray:
+            img = np.full((CAPTURE_H, CAPTURE_W, 3), 24, dtype=np.uint8)
+            cx = int(round(440 + 48 * math.sin(2.0 * math.pi * 2.5 * t)))
+            cy = int(round(155 - 12 * math.cos(2.0 * math.pi * 2.5 * t)))
+            cv2.circle(img, (cx, cy), 22, (235, 235, 235), -1)
+            return img
+
+        if dry_run:
+            wd = WaveDetector(PROC_W, PROC_H)
+            prev_gray = None
+            t_sim = 100.0
+            wave_ev: dict[str, Any] | None = None
+            for i in range(n_frames):
+                frame = _make_wave_frame(i * dt_s)
+                t0_ns = time.monotonic_ns()
+                small = cv2.resize(frame, (PROC_W, PROC_H), interpolation=cv2.INTER_AREA)
+                gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+                t_pre_ns = time.monotonic_ns()
+                if self.yunet is not None:
+                    yn_in = cv2.resize(small, (YUNET_W, YUNET_H), interpolation=cv2.INTER_AREA)
+                    self.yunet.setInputSize((YUNET_W, YUNET_H))
+                    self.yunet.detect(yn_in)
+                t_face_ns = time.monotonic_ns()
+                prev_active = wd.wave_active
+                active, side = (False, "right")
+                if prev_gray is not None:
+                    active, side = wd.update(prev_gray, gray, None, t_sim)
+                t_wave_ns = time.monotonic_ns()
+                prev_gray = gray
+
+                preprocess_ms = (t_pre_ns - t0_ns) / 1e6
+                face_detect_ms = (t_face_ns - t_pre_ns) / 1e6
+                wave_flow_ms = (t_wave_ns - t_face_ns) / 1e6
+                total_proc_ms = (t_wave_ns - t0_ns) / 1e6
+                self.latency.record_frame(
+                    ts=time.time(),
+                    capture_ms=0.0,
+                    preprocess_ms=preprocess_ms,
+                    face_detect_ms=face_detect_ms,
+                    wave_flow_ms=wave_flow_ms,
+                    preview_ms=0.0,
+                    state_publish_ms=0.02,
+                    total_proc_ms=total_proc_ms,
+                    loop_total_ms=total_proc_ms,
+                    fps=fps,
+                )
+                if active and not prev_active and wave_ev is None:
+                    wave_decision_ms = max(0.0, (t_sim - wd.last_wave_first_motion_mono) * 1000.0)
+                    wave_ev = self.latency.record_wave_onset(
+                        ts=time.time(),
+                        onset_mono_ns=t_wave_ns,
+                        side=side,
+                        source="synthetic",
+                        camera_fps=fps,
+                        capture_ms=None,
+                        preprocess_ms=preprocess_ms,
+                        face_detect_ms=face_detect_ms,
+                        wave_flow_ms=wave_flow_ms,
+                        wave_decision_ms=wave_decision_ms,
+                        state_publish_ms=0.02,
+                        expect_echo_poll=False,
+                    )
+                    break
+                t_sim += dt_s
+            return {"ok": wave_ev is not None, "dry_run": True, "wave": wave_ev}
+
+        # Live synthetic trigger: feeds frames through live tracker so Echo Show picks up wave_detected=True.
+        triggered_id_before = self.latency._wave_seq
+        for i in range(n_frames):
+            frame = _make_wave_frame(i * dt_s)
+            self.process_frame(frame, time.monotonic(), capture_ms=None, source_tag="synthetic")
+            if self.latency._wave_seq > triggered_id_before:
+                break
+            time.sleep(dt_s)
+        # Wait briefly so Echo Show can poll /state and record real echo_poll_wait_ms
+        time.sleep(0.35)
+        snap = self.latency.snapshot(self.state_dict())
+        latest = snap["recent_waves"][0] if snap["recent_waves"] else None
+        return {"ok": latest is not None and latest["id"] > triggered_id_before, "dry_run": False, "wave": latest}
+
 
 
 def make_handler(tracker: VisionTracker, engine: WorkModeEngine):
@@ -936,8 +1394,30 @@ def make_handler(tracker: VisionTracker, engine: WorkModeEngine):
                     "mode": st["mode"],
                     "fps": st["fps"],
                 })
+            elif path in ("/", "/latency"):
+                try:
+                    html_bytes = DASHBOARD_HTML_PATH.read_bytes()
+                except Exception:
+                    html_bytes = b"<h1>Jarvis Wave Latency Tracker</h1><p>Dashboard file missing.</p>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(html_bytes)
+            elif path == "/latency/data":
+                self._send_json(200, tracker.latency.snapshot(tracker.state_dict()))
             elif path == "/state":
-                self._send_json(200, tracker.state_dict())
+                t_req_ns = time.monotonic_ns()
+                st = tracker.state_dict()
+                self._send_json(200, st)
+                http_send_ms = (time.monotonic_ns() - t_req_ns) / 1e6
+                tracker.latency.record_echo_poll(
+                    self.client_address[0],
+                    t_req_ns,
+                    http_send_ms,
+                    bool(st.get("wave_detected")),
+                )
             elif path == "/workmode/stats":
                 self._send_json(200, engine.snapshot())
             elif path == "/preview.jpg":
@@ -966,6 +1446,12 @@ def make_handler(tracker: VisionTracker, engine: WorkModeEngine):
                 self._send_json(200, engine.start_break(dur))
             elif path == "/workmode/dismiss":
                 self._send_json(200, engine.dismiss())
+            elif path == "/latency/simulate":
+                dry = bool(body.get("dry_run", True))
+                self._send_json(200, tracker.run_synthetic_wave(dry_run=dry))
+            elif path == "/latency/reset":
+                tracker.latency.reset()
+                self._send_json(200, {"ok": True})
             else:
                 self._send_json(404, {"error": "not_found"})
 

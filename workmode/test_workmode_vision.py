@@ -252,6 +252,57 @@ def test_camera_fps_config_and_blur_cache():
         tr.process_frame(f2, 10.07)
         assert tr._prev_blur is not None, "expected _prev_blur to be cached on motion-fallback frame"
 
+
+
+def test_latency_tracker_and_synthetic_wave():
+    with tempfile.TemporaryDirectory() as td:
+        eng = wm.WorkModeEngine(Path(td) / "stats.json", ha=None, tz=TZ)
+        eng.silent_test = True
+        tr = wm.VisionTracker(eng, ha=None)
+
+        # Simulate Echo Show polls on private LAN IP (loopback must be ignored)
+        t0 = 1_000_000_000
+        tr.latency.record_echo_poll("127.0.0.1", t0, 0.2, False)
+        assert tr.latency.echo_ip == ""
+        tr.latency.record_echo_poll("192.168.1.50", t0, 0.4, False)
+        tr.latency.record_echo_poll("192.168.1.50", t0 + 250_000_000, 0.5, False)
+        assert tr.latency.echo_ip == "192.168.1.50"
+        assert len(tr.latency.echo_poll_intervals) == 1
+        assert abs(tr.latency.echo_poll_intervals[0] - 250.0) < 0.5
+
+        # Dry-run synthetic wave records frame + wave stats without flipping live wave_detected
+        res = tr.run_synthetic_wave(dry_run=True, fps=15.0)
+        assert res["ok"] is True and res["dry_run"] is True
+        assert tr.wave_detected is False
+        w = res["wave"]
+        assert w["source"] == "synthetic"
+        assert w["wave_decision_ms"] >= 100.0
+        assert w["preprocess_ms"] >= 0.0 and w["wave_flow_ms"] >= 0.0
+
+        # Live wave onset + Echo poll pickup measures exact echo_poll_wait_ms
+        ev = tr.latency.record_wave_onset(
+            ts=1700000000.0,
+            onset_mono_ns=t0 + 300_000_000,
+            side="left",
+            source="live",
+            camera_fps=15.0,
+            capture_ms=33.0,
+            preprocess_ms=1.0,
+            face_detect_ms=4.0,
+            wave_flow_ms=2.0,
+            wave_decision_ms=266.0,
+            state_publish_ms=0.1,
+            expect_echo_poll=True,
+        )
+        tr.latency.record_echo_poll("192.168.1.50", t0 + 380_000_000, 0.6, True)
+        snap = tr.latency.snapshot(tr.state_dict())
+        latest = snap["recent_waves"][0]
+        assert latest["id"] == ev["id"]
+        assert latest["echo_delivered"] is True
+        assert abs(latest["echo_poll_wait_ms"] - 80.0) < 0.5
+        assert latest["http_send_ms"] == 0.6
+        assert snap["frame_count"] >= 3
+
 if __name__ == "__main__":
     test_engine_lifecycle_and_midnight_rollover()
     test_motion_tracking_and_preview()
@@ -259,4 +310,5 @@ if __name__ == "__main__":
     test_wave_detector_triggers_on_oscillation_and_ignores_linear_motion()
     test_wave_recede_timing_after_hand_lowered()
     test_camera_fps_config_and_blur_cache()
+    test_latency_tracker_and_synthetic_wave()
     print("ALL PYTHON WORKMODE VISION TESTS PASSED")
