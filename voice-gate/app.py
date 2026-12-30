@@ -309,14 +309,20 @@ def norm(text: str) -> str:
 # HA answers "voice authentication rejected" with empty speech (no TTS).
 HALLUCINATION_PHRASES = {
     "thank you for watching", "thanks for watching", "thank you for watching please subscribe",
-    "please subscribe", "one last time", "okay one last time", "bye", "you", "thank you",
-    "thanks", "subtitles by", "the end", "silence", "music", "so",
+    "please subscribe", "one last time", "okay one last time",
+    "subtitles by", "the end", "silence", "music",
 }
+# Short stock phrases Whisper also writes for silence, but which a verified
+# speaker can genuinely say ("thank you", "bye"). Dropped only when the speaker
+# was not verified (PPB-13).
+SHORT_HALLUCINATION_PHRASES = {"bye", "you", "thank you", "thanks", "so"}
 
 
-def is_hallucination_phrase(text: str) -> bool:
+def is_hallucination_phrase(text: str, verified: bool = False) -> bool:
     t = norm(text)
     if t in HALLUCINATION_PHRASES:
+        return True
+    if not verified and t in SHORT_HALLUCINATION_PHRASES:
         return True
     return t.startswith("subtitles by") or t.startswith("subtitlesby")
 
@@ -758,6 +764,80 @@ def redact_pin(text: str | None) -> str | None:
     return text
 
 
+# --- PPB-13: TV voice guard -------------------------------------------------
+# On Dec 29-30, 2026 every false wake happened while the Apple TV
+# (media_player.bedroom_bedroom) was "playing": TV dialogue woke the Echo Show,
+# and voice-gate passed the unverified TV voice on as "accepted-basic", so the
+# TV's words reached the LLM / local intents and opened follow-up turns.
+# While the TV is playing, a turn whose speaker was not verified is rejected
+# silently (the same sentinel HA answers with empty speech). Follow-up turns go
+# through the same STT path, so they need a verified speaker too.
+TV_GUARD_ENABLED = os.environ.get("TV_GUARD", "1") != "0"
+TV_GUARD_ENTITIES = [e.strip() for e in os.environ.get(
+    "TV_GUARD_ENTITIES", "media_player.bedroom_bedroom,media_player.bedroom_my_room_tv").split(",") if e.strip()]
+# "Verified" is the gate's own verdict (decision "accepted"), not a raw score
+# cut: genuine verified turns scored as low as 0.272 (multi-voice), while two
+# TV turns on Dec 29 (one wake and one follow-up) were accepted at 0.325 and 0.338. A score cut at 0.30
+# would reject the genuine 0.272 turn and still pass those TV turns, and 0.35
+# would reject genuine turns at 0.272-0.347. Unverified TV turns on Dec 29-30
+# scored <= 0.136 and were "accepted-basic".
+TV_PLAYING_STATES = {"playing"}
+HASS_HTTP = os.environ.get("HASS_HTTP", "http://host.docker.internal:8123")
+
+
+class TvState:
+    """Latest state of the TV media players, refreshed from HA in the background."""
+
+    def __init__(self) -> None:
+        self.states: dict[str, str] = {}
+        self.updated = 0.0
+        self.ok = False
+
+    def playing(self) -> tuple[bool, str]:
+        for e in TV_GUARD_ENTITIES:
+            st = self.states.get(e)
+            if st in TV_PLAYING_STATES:
+                return True, f"{e}={st}"
+        return False, ",".join(f"{e}={self.states.get(e)}" for e in TV_GUARD_ENTITIES)
+
+    async def run_forever(self, token: str) -> None:
+        headers = {"Authorization": "Bearer " + token}
+        last_err = 0.0
+        async with ClientSession() as sess:
+            while True:
+                try:
+                    new: dict[str, str] = {}
+                    for e in TV_GUARD_ENTITIES:
+                        async with sess.get(f"{HASS_HTTP}/api/states/{e}", headers=headers, timeout=5) as r:
+                            if r.status == 200:
+                                new[e] = str((await r.json()).get("state"))
+                            elif r.status == 404:
+                                new[e] = "missing"
+                            else:
+                                raise RuntimeError(f"HTTP {r.status}")
+                    self.states, self.updated, self.ok = new, time.time(), True
+                except Exception as ex:
+                    self.ok = False
+                    if time.time() - last_err > 300:
+                        LOG.warning("TV guard: cannot read TV state from HA: %s", ex)
+                        last_err = time.time()
+                await asyncio.sleep(2)
+
+
+TV = TvState()
+
+
+def tv_guard_blocks(lock: bool, accepted: bool, score: float | None, tv_playing: bool,
+                    guest_active: bool) -> bool:
+    """True when a turn must be rejected silently because the TV is playing and
+    the speaker was not verified in a TV-guarded turn."""
+    if not TV_GUARD_ENABLED or not tv_playing or not lock or guest_active:
+        return False
+    # The gate's own verdict decides: multi-voice verification can accept
+    # Poojith below 0.30 (0.272 on Dec 23), so the score is only logged.
+    return not accepted
+
+
 # ----------------------------------------------------------------- wyoming handler
 INFO = Info(asr=[AsrProgram(
     name="voice-gate", description="Voice lock + Speech-to-Phrase, Whisper fallback",
@@ -950,13 +1030,20 @@ class GateHandler(AsyncEventHandler):
             if g is not None:
                 text, ev = g
                 rec.update(heard=redact_pin(rec.get("transcript")), transcript=text, guest=ev, decision=rec["decision"] + " (guest-mode phrase)")
-        if text and text != SENTINEL and is_hallucination_phrase(text):
+        speaker_verified = bool(lock and accepted)
+        if text and text != SENTINEL and is_hallucination_phrase(text, verified=speaker_verified):
             rec.update(heard=redact_pin(text), transcript=SENTINEL,
                        decision=str(rec.get("decision", "")) + " (dropped whisper silence hallucination)")
             text = SENTINEL
         elif not (text or "").strip() and "crosscheck" in rec:
             rec.update(transcript=SENTINEL,
                        decision=str(rec.get("decision", "")) + " (dropped: no command heard)")
+            text = SENTINEL
+        tv_playing, tv_desc = TV.playing()
+        rec["tv"] = tv_desc
+        if text != SENTINEL and tv_guard_blocks(lock, accepted, score, tv_playing, GUEST.active()):
+            rec.update(heard=redact_pin(text) if text else rec.get("heard"), transcript=SENTINEL,
+                       decision=str(rec.get("decision", "")) + " (rejected: TV playing, speaker not verified)")
             text = SENTINEL
         if "whisper_raw" in rec:
             rec["whisper_raw"] = redact_pin(rec["whisper_raw"])
@@ -1331,6 +1418,9 @@ async def int_status(request: web.Request) -> web.Response:
                               "enrolled": voiceprint() is not None, "model_loaded": SPK.model is not None,
                               "guest_pin_configured": pin is not None, "guest_ttl_min": ttl,
                               "guest_mode_active": until > time.time(),
+                              "tv_guard": {"enabled": TV_GUARD_ENABLED, "ok": TV.ok, "states": TV.states,
+                                           "playing": TV.playing()[0],
+                                           "age_s": round(time.time() - TV.updated, 1) if TV.updated else None},
                               "guest_mode_until": dt.datetime.fromtimestamp(until).isoformat(timespec="seconds") if until > time.time() else None})
 
 
@@ -1390,6 +1480,8 @@ async def main() -> None:
     tasks = [asyncio.create_task(retention_loop())]
     if token:
         tasks.append(asyncio.create_task(HassPoller(token).run_forever()))
+        if TV_GUARD_ENABLED:
+            tasks.append(asyncio.create_task(TV.run_forever(token)))
     else:
         LOG.warning("no HASS_TOKEN; HA run details will not be logged")
     server = AsyncServer.from_uri("tcp://0.0.0.0:10310")
